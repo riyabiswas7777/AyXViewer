@@ -91,6 +91,7 @@ fun HomeScreen(
     onOpenOriginal: (String) -> Unit,
     onToggleFullscreen: () -> Unit,
     onSetFullscreen: (Boolean) -> Unit,
+    onScrollHideNav: (Boolean) -> Unit = {},
     onOpenAdUnlock: () -> Unit,
     onSyncBackend: () -> Unit,
     onOpenSources: () -> Unit,
@@ -103,11 +104,15 @@ fun HomeScreen(
     }
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
+    // Sleep directly until server expiry (max 60s chunk) instead of recomposing WebView every 1 second!
+    LaunchedEffect(settings.unlockedUntilMs, settings.serverTimeOffsetMs, settings.adEnabled, settings.backendForceLock, settings.isBanned) {
+        while (settings.isUnlocked(nowMs) && settings.adEnabled) {
+            val remain = settings.unlockedUntilMs - settings.effectiveNowMs(nowMs)
+            if (remain <= 0L) break
+            delay(remain.coerceAtMost(60_000L).coerceAtLeast(1_000L))
             nowMs = System.currentTimeMillis()
-            delay(1_000L)
         }
+        nowMs = System.currentTimeMillis()
     }
     val backendBlocked = settings.isBanned
     val timerLocked = !settings.isUnlocked(nowMs)
@@ -304,6 +309,7 @@ fun HomeScreen(
                     onCopyUrl = onCopyUrl,
                     onOpenExternal = onOpenOriginal,
                     onFullscreenChanged = onSetFullscreen,
+                    onScrollHideNav = onScrollHideNav,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

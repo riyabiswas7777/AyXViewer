@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +60,7 @@ fun AmoledBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -67,8 +68,8 @@ fun AmoledBottomBar(
             color = Color(0xE614171D),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
             modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp),
+                .width(216.dp)
+                .height(56.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -81,7 +82,7 @@ fun AmoledBottomBar(
                     val selected = currentRoute == tab.route
                     val interaction = remember { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()
-                    val bgH by animateDpAsState(if (selected) 50.dp else 44.dp, spring(0.74f, 440f), label = "navH")
+                    val bgH by animateDpAsState(if (selected) 46.dp else 42.dp, spring(0.74f, 440f), label = "navH")
                     val pillColor by animateColorAsState(if (selected) Color.White else Color.Transparent, tween(200), label = "navBg")
                     val fgColor by animateColorAsState(
                         if (selected) Color(0xFF101318) else Color.White.copy(alpha = 0.72f),

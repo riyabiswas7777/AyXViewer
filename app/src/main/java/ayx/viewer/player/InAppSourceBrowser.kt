@@ -90,10 +90,12 @@ fun InAppSourceBrowser(
     onCopyUrl: (String) -> Unit,
     onOpenExternal: (String) -> Unit,
     onFullscreenChanged: (Boolean) -> Unit = {},
+    onScrollHideNav: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnScrollHideNav by rememberUpdatedState(onScrollHideNav)
 
     val safeInitial = remember(initialUrl) { UrlValidator.normalizeHttpsUrl(initialUrl).orEmpty() }
     val allowedHost = remember(safeInitial) { UrlValidator.extractHost(safeInitial) }
@@ -113,6 +115,13 @@ fun InAppSourceBrowser(
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
             setBackgroundColor(AndroidColor.BLACK)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+            }
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -127,6 +136,9 @@ fun InAppSourceBrowser(
                 allowFileAccessFromFileURLs = false
                 @Suppress("DEPRECATION")
                 allowUniversalAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                saveFormData = false
+                setGeolocationEnabled(false)
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 setSupportMultipleWindows(true)
                 javaScriptCanOpenWindowsAutomatically = false
@@ -134,6 +146,20 @@ fun InAppSourceBrowser(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     this.safeBrowsingEnabled = safeBrowsingEnabled
                 }
+            }
+            var lastTouchY = 0f
+            setOnTouchListener { _, ev ->
+                when (ev.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> lastTouchY = ev.y
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dy = lastTouchY - ev.y
+                        if (kotlin.math.abs(dy) > 22f) {
+                            latestOnScrollHideNav(true)
+                            lastTouchY = ev.y
+                        }
+                    }
+                }
+                false // Never consume touches — WebView receives every tap & scroll normally.
             }
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, allowThirdPartyCookies)
             webViewClient = object : WebViewClient() {
@@ -193,7 +219,10 @@ fun InAppSourceBrowser(
                 }
 
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    loadProgress = newProgress
+                    // Throttle recompositions to avoid jank while heavy pages load.
+                    if (newProgress == 100 || newProgress == 0 || kotlin.math.abs(newProgress - loadProgress) >= 8) {
+                        loadProgress = newProgress
+                    }
                 }
 
                 override fun onReceivedTitle(view: WebView?, title: String?) {

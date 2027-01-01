@@ -25,10 +25,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -37,9 +40,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -159,9 +164,21 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         var currentTab by rememberSaveable { mutableStateOf(AyXTab.HOME) }
+                        var navBarVisible by remember { mutableStateOf(true) }
+                        var navRevealTick by remember { mutableStateOf(0) }
                         val currentRoute = currentTab.route
                         val snackbarHostState = remember { SnackbarHostState() }
                         val clipboard = LocalClipboardManager.current
+
+                        // On HOME, auto-hide the bottom navigation pill after 3 seconds idle so it never blocks site controls.
+                        LaunchedEffect(currentTab, navBarVisible, navRevealTick) {
+                            if (currentTab == AyXTab.HOME && navBarVisible) {
+                                kotlinx.coroutines.delay(3_000L)
+                                navBarVisible = false
+                            } else if (currentTab != AyXTab.HOME) {
+                                navBarVisible = true
+                            }
+                        }
 
                         LaunchedEffect(Unit) {
                             viewModel.toastMessage.collect { msg ->
@@ -175,6 +192,8 @@ class MainActivity : ComponentActivity() {
                                 viewModel.playerController.setFullscreen(false)
                             }
                             currentTab = tab
+                            navBarVisible = true
+                            navRevealTick++
                         }
 
                         BackHandler(enabled = currentTab == AyXTab.HOME && playbackState.isFullscreen) {
@@ -295,17 +314,23 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                val topRadius = if (hideChrome) 0.dp else 40.dp
+                                // Avoid rounded-corner clip + permanent alpha graphicsLayer over live GPU WebView on HOME (eliminates lag).
+                                val topRadius = if (hideChrome || currentTab == AyXTab.HOME) 0.dp else 32.dp
+                                val sheetLayerMod = if (sheetAlpha < 0.999f) {
+                                    Modifier.graphicsLayer {
+                                        translationY = sheetOffsetY.toPx()
+                                        alpha = sheetAlpha
+                                    }
+                                } else {
+                                    Modifier
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(topStart = topRadius, topEnd = topRadius),
                                     color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
-                                        .graphicsLayer {
-                                            translationY = sheetOffsetY.toPx()
-                                            alpha = sheetAlpha
-                                        },
+                                        .then(sheetLayerMod),
                                 ) {
                                     val ease = remember { CubicBezierEasing(0.18f, 0.90f, 0.20f, 1f) }
                                     AnimatedContent(
@@ -387,6 +412,7 @@ class MainActivity : ComponentActivity() {
                                                         viewModel.playerController.setFullscreen(!playbackState.isFullscreen)
                                                     },
                                                     onSetFullscreen = { viewModel.playerController.setFullscreen(it) },
+                                                    onScrollHideNav = { hide -> if (hide && navBarVisible) navBarVisible = false },
                                                     onOpenAdUnlock = { showAdUnlock = true },
                                                     onSyncBackend = viewModel::syncBackendNow,
                                                     onOpenSources = { selectTab(AyXTab.SOURCES) },
@@ -399,16 +425,47 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            val showBottomBar = !hideChrome && (currentTab != AyXTab.HOME || navBarVisible)
                             AnimatedVisibility(
-                                visible = !hideChrome,
-                                enter = fadeIn(tween(180)),
-                                exit = fadeOut(tween(140)),
+                                visible = showBottomBar,
+                                enter = slideInVertically(tween(220)) { it + 48 } + fadeIn(tween(180)),
+                                exit = slideOutVertically(tween(200)) { it + 48 } + fadeOut(tween(150)),
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
                                 AmoledBottomBar(
                                     currentRoute = currentRoute,
                                     onSelect = { tab -> selectTab(tab) },
                                 )
+                            }
+
+                            // Subtle center-bottom handle when auto-hidden on HOME (keeps left avatar & right mute clear).
+                            AnimatedVisibility(
+                                visible = !hideChrome && currentTab == AyXTab.HOME && !navBarVisible,
+                                enter = fadeIn(tween(200)),
+                                exit = fadeOut(tween(120)),
+                                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(64.dp)
+                                        .height(22.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) {
+                                            navBarVisible = true
+                                            navRevealTick++
+                                        },
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(42.dp)
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.58f)),
+                                    )
+                                }
                             }
 
                             SnackbarHost(
