@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,21 +40,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ayx.viewer.data.models.VideoSource
-import ayx.viewer.data.repository.SourceRepository
+import ayx.viewer.data.models.SourceConfigEntity
 import ayx.viewer.security.UrlValidator
 import ayx.viewer.theme.AyXColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchSheet(
+    sources: List<SourceConfigEntity>,
     onDismiss: () -> Unit,
-    onSelectSource: (VideoSource) -> Unit,
-    onOpenUrl: (String) -> Unit,
+    onSelectSource: (String) -> Unit,
+    onPlayDirectUrl: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
-    val filtered = remember(query) { SourceRepository.filter(query) }
+    val filtered = remember(query, sources) {
+        val q = query.trim()
+        if (q.isEmpty()) sources else sources.filter {
+            it.name.contains(q, ignoreCase = true) || it.host.contains(q, ignoreCase = true)
+        }
+    }
     val validDirectUrl = remember(query) { UrlValidator.normalizeHttpsUrl(query) }
 
     ModalBottomSheet(
@@ -64,20 +69,9 @@ fun SearchSheet(
         contentColor = Color.White,
         dragHandle = null,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Search sources or paste URL",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Search sources or play HTTPS video", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Outlined.Close, contentDescription = "Close", tint = AyXColors.TextSecondary)
                 }
@@ -86,8 +80,8 @@ fun SearchSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Source name or https:// link", color = AyXColors.TextSecondary) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = AyXColors.TextSecondary) },
+                placeholder = { Text("Source name or direct .mp4 / .m3u8 URL", color = AyXColors.TextSecondary) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null, tint = AyXColors.TextSecondary) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -107,57 +101,50 @@ fun SearchSheet(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onOpenUrl(validDirectUrl)
-                            onDismiss()
-                        },
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        onPlayDirectUrl(validDirectUrl)
+                        onDismiss()
+                    },
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.PlayCircle, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Open URL", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text("Play natively in Media3", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             Text(validDirectUrl, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(filtered, key = { it.id }) { src ->
+                items(filtered, key = { it.sourceId }) { src ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = AyXColors.Card,
                         border = BorderStroke(0.5.dp, AyXColors.Hairline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelectSource(src)
-                                onDismiss()
-                            },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            onSelectSource(src.sourceId)
+                            onDismiss()
+                        },
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             SourceFavicon(src.faviconUrl, src.name, size = 36.dp)
                             Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f)) {
                                 Text(src.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                                Text(src.host, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (!src.apiEndpointUrl.isNullOrBlank()) "Feed connected · ${src.host}" else "No feed API · ${src.host}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = AyXColors.TextSecondary)
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = AyXColors.TextSecondary)
                         }
                     }
                 }

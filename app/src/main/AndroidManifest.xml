@@ -20,11 +20,6 @@
         android:usesCleartextTraffic="false"
         tools:targetApi="34">
 
-        <!-- Enforce WebView Safe Browsing across supported Android WebView versions -->
-        <meta-data
-            android:name="android.webkit.WebView.EnableSafeBrowsing"
-            android:value="true" />
-
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"

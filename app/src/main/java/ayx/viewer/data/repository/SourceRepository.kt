@@ -1,68 +1,65 @@
 package ayx.viewer.data.repository
 
-import ayx.viewer.data.models.VideoSource
+import ayx.viewer.data.database.SourceConfigDao
+import ayx.viewer.data.models.SourceConfigEntity
+import ayx.viewer.data.sources.adapters.SourceAdapterRegistry
 import ayx.viewer.security.UrlValidator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
-/**
- * Centralized repository containing the 14 configured adult short-video sources.
- * All URLs use HTTPS and can be managed from a single location.
- */
-object SourceRepository {
+class SourceRepository(private val dao: SourceConfigDao) {
 
-    val sources: List<VideoSource> = listOf(
-        source("tik_porn", "Tik.Porn", "https://tik.porn/"),
-        source("xxxfollow", "XXXFollow", "https://www.xxxfollow.com/"),
-        source("nuditok", "NudiTok", "https://nuditok.com/"),
-        source("xfree", "XFree", "https://www.xfree.com/"),
-        source("porntok", "PornTok", "https://porntok.io/"),
-        source("xxxtik", "XXXTik", "https://xxxtik.com/"),
-        source("fikfap", "FikFap", "https://fikfap.com/"),
-        source("fyptt", "FYPTT", "https://fyptt.to/"),
-        source("ogfap", "OGFap", "https://ogfap.com/"),
-        source("pin_porn", "Pin.Porn", "https://pin.porn/"),
-        source("shorts_xxx", "Shorts.XXX", "https://www.shorts.xxx/"),
-        source("reddxxx", "ReddXXX", "https://reddxxx.com/"),
-        source("onlyscroll", "OnlyScroll", "https://onlyscroll.com/"),
-        source("reelsmunkey", "ReelsMunkey", "https://reelsmunkey.com/"),
-    )
-
-    private fun source(id: String, name: String, url: String): VideoSource {
-        val safeUrl = UrlValidator.normalizeHttpsUrl(url) ?: url
-        return VideoSource(
-            id = id,
-            name = name,
-            url = safeUrl,
-            host = UrlValidator.extractHost(safeUrl),
-            faviconUrl = UrlValidator.faviconUrlFor(safeUrl),
-            isActive = true,
-        )
-    }
-
-    fun getById(id: String): VideoSource =
-        sources.firstOrNull { it.id == id } ?: sources.first()
-
-    /** Matches an arbitrary HTTPS page URL back to one of the 14 sources, or null if custom. */
-    fun findForUrl(url: String?): VideoSource? {
-        val host = UrlValidator.extractHost(url)
-        if (host.isBlank()) return null
-        return sources.firstOrNull { src ->
-            host == src.host || host.endsWith(".${src.host}")
+    val allStaticConfigs: List<SourceConfigEntity> =
+        SourceAdapterRegistry.adapters.mapIndexed { idx, adapter ->
+            SourceConfigEntity(
+                sourceId = adapter.sourceId,
+                name = adapter.sourceName,
+                baseUrl = adapter.baseUrl,
+                host = UrlValidator.extractHost(adapter.baseUrl),
+                faviconUrl = UrlValidator.faviconUrlFor(adapter.baseUrl),
+                apiEndpointUrl = null,
+                isEnabled = true,
+                isDefault = idx == 0,
+                supportsOfficialFeed = adapter.supportsOfficialFeed,
+            )
         }
+
+    fun observeSources(): Flow<List<SourceConfigEntity>> = dao.observeAll()
+
+    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+        dao.insertAllIgnore(allStaticConfigs)
     }
 
-    fun displayNameForUrl(url: String?): String {
-        val matched = findForUrl(url)
-        if (matched != null) return matched.name
-        val host = UrlValidator.extractHost(url)
-        return host.ifBlank { "Web Source" }
+    suspend fun getById(sourceId: String): SourceConfigEntity? = withContext(Dispatchers.IO) {
+        dao.getById(sourceId)
     }
 
-    fun filter(query: String): List<VideoSource> {
-        val q = query.trim()
-        if (q.isEmpty()) return sources
-        return sources.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.host.contains(q, ignoreCase = true)
+    suspend fun setDefaultSource(sourceId: String) = withContext(Dispatchers.IO) {
+        dao.setDefaultSource(sourceId)
+    }
+
+    suspend fun setApiEndpoint(sourceId: String, rawUrl: String?): Boolean = withContext(Dispatchers.IO) {
+        if (rawUrl.isNullOrBlank()) {
+            dao.updateEndpoint(sourceId, null, false)
+            return@withContext true
         }
+        val safe = UrlValidator.normalizeHttpsUrl(rawUrl) ?: return@withContext false
+        dao.updateEndpoint(sourceId, safe, true)
+        true
+    }
+
+    suspend fun recordVisit(sourceId: String, error: String?) = withContext(Dispatchers.IO) {
+        dao.updateVisit(sourceId, System.currentTimeMillis(), error?.take(200))
+    }
+
+    suspend fun clearHistoryMeta() = withContext(Dispatchers.IO) {
+        dao.clearHistoryMeta()
+    }
+
+    companion object {
+        fun nameFor(sourceId: String): String =
+            SourceAdapterRegistry.getById(sourceId)?.sourceName
+                ?: if (sourceId == "direct") "Direct Stream" else sourceId
     }
 }

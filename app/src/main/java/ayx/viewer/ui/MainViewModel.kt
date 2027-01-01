@@ -7,17 +7,23 @@ import ayx.viewer.AyXViewerApp
 import ayx.viewer.ad.ViewerBackendClient
 import ayx.viewer.ad.ViewerUnlockStart
 import ayx.viewer.ad.ViewerUnlockVerify
-import ayx.viewer.data.models.BrowsingHistoryEntity
 import ayx.viewer.data.models.DownloadEntity
-import ayx.viewer.data.models.LikedVideoEntity
-import ayx.viewer.data.models.VideoSource
+import ayx.viewer.data.models.LikedVideo
+import ayx.viewer.data.models.PlaybackHistoryEntity
+import ayx.viewer.data.models.SourceConfigEntity
+import ayx.viewer.data.models.VideoIdGenerator
+import ayx.viewer.data.models.VideoMetadataEntity
 import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.data.repository.SourceRepository
-import ayx.viewer.player.PlaybackMode
-import ayx.viewer.player.PlayerController
-import ayx.viewer.player.PlayerUiState
+import ayx.viewer.data.sources.SourceFetchResult
+import ayx.viewer.data.sources.adapters.SourceAdapterRegistry
+import ayx.viewer.player.ActivePlaybackState
+import ayx.viewer.player.MediaCacheProvider
+import ayx.viewer.player.NativePlayerController
 import ayx.viewer.security.UrlValidator
 import coil.imageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,32 +33,55 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+sealed class FeedStatus {
+    data object Idle : FeedStatus()
+    data object Loading : FeedStatus()
+    data class Ready(val count: Int) : FeedStatus()
+    data class Unsupported(val sourceId: String, val sourceName: String, val baseUrl: String, val reason: String) : FeedStatus()
+    data class Error(val sourceId: String, val sourceName: String, val message: String) : FeedStatus()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as AyXViewerApp
     private val container = app.container
 
-    val playerController = PlayerController(application)
+    val playerController = NativePlayerController(application)
+    val playbackState: StateFlow<ActivePlaybackState> = playerController.state
 
     val settings: StateFlow<ViewerSettings> = container.settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, ViewerSettings())
 
-    val likedVideos: StateFlow<List<LikedVideoEntity>> = container.likedRepository.observeAll()
+    val sources: StateFlow<List<SourceConfigEntity>> = container.sourceRepository.observeSources()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, container.sourceRepository.allStaticConfigs)
+
+    val likedVideos: StateFlow<List<LikedVideo>> = container.likedRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val likedCanonicalUrls: StateFlow<Set<String>> = container.likedRepository.observeLikedKeys()
+    val likedVideoIds: StateFlow<Set<String>> = container.likedRepository.observeLikedIds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    val history: StateFlow<List<BrowsingHistoryEntity>> = container.historyRepository.observeAll()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val playbackHistory: StateFlow<List<PlaybackHistoryEntity>> =
+        container.playbackHistoryRepository.observeRecent()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val downloads: StateFlow<List<DownloadEntity>> = container.downloadRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val playerState: StateFlow<PlayerUiState> = playerController.state
+    private val _activeSourceId = MutableStateFlow("tik_porn")
+    val activeSourceId: StateFlow<String> = _activeSourceId.asStateFlow()
+
+    val feedVideos: StateFlow<List<VideoMetadataEntity>> = _activeSourceId
+        .flatMapLatest { id -> container.videoRepository.observeVideosForSource(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _feedStatus = MutableStateFlow<FeedStatus>(FeedStatus.Idle)
+    val feedStatus: StateFlow<FeedStatus> = _feedStatus.asStateFlow()
 
     private val _sourceQuery = MutableStateFlow("")
     val sourceQuery: StateFlow<String> = _sourceQuery.asStateFlow()
@@ -61,173 +90,282 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val toastMessage = _toastMessage.asSharedFlow()
 
     private var downloadPollJob: Job? = null
-    private var initializedInitialSource = false
+    private var prefetchJob: Job? = null
+    private var posPollJob: Job? = null
+    private var currentActiveMeta: VideoMetadataEntity? = null
+    private var currentActiveLiked: LikedVideo? = null
 
     init {
         viewModelScope.launch {
+            container.sourceRepository.ensureSeeded()
             val initial = container.settingsRepository.settings.first()
-            if (!initializedInitialSource) {
-                initializedInitialSource = true
-                val src = SourceRepository.getById(initial.defaultSourceId)
-                playerController.update {
-                    it.copy(
-                        sourceId = src.id,
-                        sourceName = src.name,
-                        currentUrl = src.url,
-                        volume = initial.defaultVolume,
-                        activeRequestKey = it.activeRequestKey + 1,
-                    )
-                }
-            }
-            // Resume polling if any download was already running when the app reopened.
+            _activeSourceId.value = initial.defaultSourceId
+            loadSourceFeed(initial.defaultSourceId)
             if (container.downloadRepository.refreshActiveProgress()) {
                 startDownloadPolling()
             }
             ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
         }
+        startPositionPolling()
     }
 
-    suspend fun startAdUnlock(): ViewerUnlockStart =
-        ViewerBackendClient.startUnlockSession(app, container.settingsRepository, settings.value)
-
-    suspend fun verifyAdUnlock(sessionId: String, code: String = ""): ViewerUnlockVerify {
-        val res = ViewerBackendClient.verifyUnlockSession(app, container.settingsRepository, settings.value, sessionId, code)
-        if (res.verified) emitToast(res.message)
-        return res
-    }
-
-    fun syncBackendNow() {
-        viewModelScope.launch {
-            val ok = ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
-            emitToast(if (ok) "Synced with server" else "Server unreachable")
+    private fun startPositionPolling() {
+        posPollJob?.cancel()
+        posPollJob = viewModelScope.launch {
+            while (true) {
+                val st = playerController.state.value
+                if (st.boundVideoId != null && st.isPlaying) {
+                    playerController.pollPosition()
+                }
+                delay(400L)
+            }
         }
     }
 
-    fun clearPendingAdSession() {
-        viewModelScope.launch { container.settingsRepository.setPendingSession("") }
-    }
-
-    fun confirmAge() {
-        viewModelScope.launch {
-            container.settingsRepository.setAgeConfirmed(true)
+    fun selectSource(sourceId: String, forceRefresh: Boolean = false) {
+        if (!forceRefresh && _activeSourceId.value == sourceId && _feedStatus.value !is FeedStatus.Idle) {
+            return
         }
+        saveCurrentPlaybackProgress()
+        currentActiveMeta = null
+        playerController.stopAndUnbind()
+        _activeSourceId.value = sourceId
+        viewModelScope.launch { loadSourceFeed(sourceId) }
     }
 
-    fun resetAgeGate() {
-        viewModelScope.launch {
-            container.settingsRepository.setAgeConfirmed(false)
-            emitToast("18+ confirmation reset")
-        }
-    }
-
-    fun openSource(source: VideoSource) {
-        playerController.update {
-            it.copy(
-                mode = PlaybackMode.WEB,
-                sourceId = source.id,
-                sourceName = source.name,
-                currentUrl = source.url,
-                pageTitle = source.name,
-                errorMessage = null,
-                isLoading = true,
-                activeRequestKey = it.activeRequestKey + 1,
+    private suspend fun loadSourceFeed(sourceId: String) {
+        if (sourceId == "direct") {
+            val cached = container.videoRepository.observeVideosForSource("direct").first()
+            _feedStatus.value = if (cached.isNotEmpty()) FeedStatus.Ready(cached.size) else FeedStatus.Unsupported(
+                sourceId = "direct",
+                sourceName = "Direct HTTPS Videos",
+                baseUrl = "",
+                reason = "Paste any permitted direct HTTPS video URL (.mp4, .m3u8, .webm) to play natively in Media3 ExoPlayer.",
             )
+            return
+        }
+        val cfg = container.sourceRepository.getById(sourceId)
+            ?: container.sourceRepository.allStaticConfigs.firstOrNull { it.sourceId == sourceId }
+            ?: return
+        val adapter = SourceAdapterRegistry.getById(sourceId) ?: return
+        _feedStatus.value = FeedStatus.Loading
+        when (val result = adapter.fetchVideos(cfg.apiEndpointUrl, page = 1)) {
+            is SourceFetchResult.Success -> {
+                container.videoRepository.replaceSourceVideos(sourceId, result.items)
+                container.sourceRepository.recordVisit(sourceId, null)
+                _feedStatus.value = FeedStatus.Ready(result.items.size)
+            }
+            is SourceFetchResult.Unsupported -> {
+                val cached = container.videoRepository.observeVideosForSource(sourceId).first()
+                container.sourceRepository.recordVisit(sourceId, null)
+                _feedStatus.value = if (cached.isNotEmpty()) {
+                    FeedStatus.Ready(cached.size)
+                } else {
+                    FeedStatus.Unsupported(result.sourceId, result.sourceName, cfg.baseUrl, result.reason)
+                }
+            }
+            is SourceFetchResult.Error -> {
+                container.sourceRepository.recordVisit(sourceId, result.message)
+                _feedStatus.value = FeedStatus.Error(result.sourceId, result.sourceName, result.message)
+            }
         }
     }
 
-    fun openUrl(rawUrl: String, sourceNameHint: String? = null) {
+    fun configureSourceFeedEndpoint(sourceId: String, rawUrl: String?) {
+        viewModelScope.launch {
+            val ok = container.sourceRepository.setApiEndpoint(sourceId, rawUrl)
+            if (!ok) {
+                emitToast("Invalid URL — HTTPS feed endpoint required")
+                return@launch
+            }
+            emitToast(if (rawUrl.isNullOrBlank()) "Feed URL cleared" else "Feed URL saved — refreshing")
+            if (_activeSourceId.value == sourceId) {
+                loadSourceFeed(sourceId)
+            }
+        }
+    }
+
+    /** Adds a user-provided direct HTTPS video URL into the native Media3 feed (no fake URLs). */
+    fun addAndPlayDirectVideo(rawUrl: String, titleInput: String? = null) {
         val safeUrl = UrlValidator.normalizeHttpsUrl(rawUrl)
         if (safeUrl == null) {
-            emitToast("Only valid HTTPS links are supported")
+            emitToast("Enter a valid HTTPS video URL")
             return
         }
-        val matched = SourceRepository.findForUrl(safeUrl)
-        val resolvedName = sourceNameHint?.takeIf { it.isNotBlank() }
-            ?: matched?.name
-            ?: SourceRepository.displayNameForUrl(safeUrl)
-        val mode = if (UrlValidator.isDirectVideoUrl(safeUrl)) {
-            PlaybackMode.NATIVE_STREAM
-        } else {
-            PlaybackMode.WEB
+        viewModelScope.launch {
+            val host = UrlValidator.extractHost(safeUrl).ifBlank { "direct" }
+            val matchedSrc = sources.value.firstOrNull { host == it.host || host.endsWith(".${it.host}") }
+            val srcId = matchedSrc?.sourceId ?: "direct"
+            val srcName = matchedSrc?.name ?: host.ifBlank { "Direct Stream" }
+            val videoId = VideoIdGenerator.create(srcId, safeUrl)
+            val entity = VideoMetadataEntity(
+                videoId = videoId,
+                sourceId = srcId,
+                sourceName = srcName,
+                originalUrl = safeUrl,
+                mediaUrl = safeUrl,
+                thumbnailUrl = null,
+                title = titleInput?.trim()?.takeIf { it.isNotBlank() } ?: "$srcName Video",
+                sortOrder = -1,
+                fetchedAt = System.currentTimeMillis(),
+            )
+            container.videoRepository.addDirectVideo(entity)
+            _activeSourceId.value = srcId
+            _feedStatus.value = FeedStatus.Ready(1)
+            bindFeedVideo(entity, nextVideo = null)
         }
-        playerController.update {
-            it.copy(
-                mode = mode,
-                sourceId = matched?.id ?: UrlValidator.extractHost(safeUrl).ifBlank { "custom" },
-                sourceName = resolvedName,
-                currentUrl = safeUrl,
-                pageTitle = resolvedName,
-                errorMessage = null,
-                isLoading = true,
-                activeRequestKey = it.activeRequestKey + 1,
+    }
+
+    fun bindFeedVideo(video: VideoMetadataEntity, nextVideo: VideoMetadataEntity?) {
+        if (currentActiveMeta?.videoId != video.videoId) {
+            saveCurrentPlaybackProgress()
+        }
+        currentActiveMeta = video
+        currentActiveLiked = null
+        viewModelScope.launch {
+            val savedPos = container.playbackHistoryRepository.getSavedPosition(video.videoId)
+            playerController.bindAndPlay(
+                videoId = video.videoId,
+                mediaUrl = video.mediaUrl,
+                startPositionMs = savedPos,
+                autoplay = settings.value.autoplay,
+                defaultVolume = settings.value.defaultVolume,
+            )
+        }
+        prefetchNext(nextVideo)
+    }
+
+    /** Exact-video loader for LikedPlayerScreen — NEVER reads Home feed index. */
+    suspend fun loadLikedVideoById(videoId: String): LikedVideo? {
+        val liked = container.likedRepository.getByVideoId(videoId) ?: return null
+        saveCurrentPlaybackProgress()
+        currentActiveMeta = null
+        currentActiveLiked = liked
+        val media = liked.mediaUrl
+        if (!media.isNullOrBlank()) {
+            val savedPos = container.playbackHistoryRepository.getSavedPosition(liked.videoId)
+            playerController.bindAndPlay(
+                videoId = liked.videoId,
+                mediaUrl = media,
+                startPositionMs = savedPos,
+                autoplay = settings.value.autoplay,
+                defaultVolume = settings.value.defaultVolume,
+            )
+        } else {
+            playerController.stopAndUnbind()
+        }
+        return liked
+    }
+
+    fun stopActivePlayer() {
+        saveCurrentPlaybackProgress()
+        playerController.stopAndUnbind()
+    }
+
+    fun pauseActivePlayer() {
+        saveCurrentPlaybackProgress()
+        playerController.pause()
+    }
+
+    fun resumeActivePlayer() {
+        playerController.resumeIfBound(settings.value.autoplay)
+    }
+
+    fun saveCurrentPlaybackProgress() {
+        val st = playerController.state.value
+        val vid = st.boundVideoId ?: return
+        val meta = currentActiveMeta?.takeIf { it.videoId == vid }
+        val liked = currentActiveLiked?.takeIf { it.videoId == vid }
+        val sourceId = meta?.sourceId ?: liked?.sourceId ?: return
+        val originalUrl = meta?.originalUrl ?: liked?.originalUrl ?: return
+        val mediaUrl = meta?.mediaUrl ?: liked?.mediaUrl
+        val thumb = meta?.thumbnailUrl ?: liked?.thumbnailUrl
+        val title = meta?.title ?: liked?.title
+        val (pos, dur) = playerController.pollPosition()
+        viewModelScope.launch {
+            container.playbackHistoryRepository.saveProgress(
+                videoId = vid,
+                sourceId = sourceId,
+                originalUrl = originalUrl,
+                mediaUrl = mediaUrl,
+                thumbnailUrl = thumb,
+                title = title,
+                positionMs = pos,
+                durationMs = dur,
             )
         }
     }
 
-    fun refreshCurrentSource() {
-        playerController.reload()
-    }
-
-    fun setSourceQuery(query: String) {
-        _sourceQuery.value = query
-    }
-
-    fun recordVisit(url: String, title: String, sourceId: String, sourceName: String, error: String?) {
-        viewModelScope.launch {
-            container.historyRepository.recordVisit(sourceId, sourceName, url, title, error)
+    private fun prefetchNext(next: VideoMetadataEntity?) {
+        prefetchJob?.cancel()
+        if (next == null) return
+        prefetchJob = viewModelScope.launch {
+            next.thumbnailUrl?.let { thumb ->
+                runCatching {
+                    app.imageLoader.enqueue(
+                        ImageRequest.Builder(app).data(thumb).build(),
+                    )
+                }
+            }
+            MediaCacheProvider.prefetchNextHead(app, next.mediaUrl)
         }
     }
 
-    fun toggleCurrentLike() {
-        val st = playerController.state.value
-        val url = st.currentUrl
-        if (!UrlValidator.isSafeWebUrl(url)) {
-            emitToast("Open a valid video page first")
-            return
-        }
+    fun toggleLike(video: VideoMetadataEntity) {
         viewModelScope.launch {
             val saved = container.likedRepository.toggleLike(
-                originalUrl = url,
-                sourceName = st.sourceName,
-                title = st.pageTitle.ifBlank { st.sourceName },
-                thumbnailBitmap = st.favicon,
+                videoId = video.videoId,
+                sourceId = video.sourceId,
+                originalUrl = video.originalUrl,
+                mediaUrl = video.mediaUrl,
+                thumbnailUrl = video.thumbnailUrl,
+                title = video.title,
             )
             emitToast(if (saved) "Saved to Liked" else "Removed from Liked")
         }
     }
 
-    fun removeLiked(item: LikedVideoEntity) {
+    fun toggleLike(liked: LikedVideo) {
         viewModelScope.launch {
-            container.likedRepository.removeById(item)
+            val saved = container.likedRepository.toggleLike(
+                videoId = liked.videoId,
+                sourceId = liked.sourceId,
+                originalUrl = liked.originalUrl,
+                mediaUrl = liked.mediaUrl,
+                thumbnailUrl = liked.thumbnailUrl,
+                title = liked.title,
+            )
+            emitToast(if (saved) "Saved to Liked" else "Removed from Liked")
+        }
+    }
+
+    fun removeLikedById(videoId: String) {
+        viewModelScope.launch {
+            container.likedRepository.unlike(videoId)
             emitToast("Removed from Liked")
         }
     }
 
-    fun enqueueDownload(
-        url: String,
-        contentDisposition: String? = null,
-        mimeType: String? = null,
-        sourceName: String = playerController.state.value.sourceName,
-    ) {
+    fun enqueueDownload(rawUrl: String, sourceName: String = "Media") {
         viewModelScope.launch {
             val result = container.downloadRepository.enqueueDownload(
-                url = url,
-                contentDisposition = contentDisposition,
-                mimeType = mimeType,
+                url = rawUrl,
+                contentDisposition = null,
+                mimeType = "video/mp4",
                 sourceName = sourceName,
             )
             result.onSuccess {
                 emitToast("Download started: ${it.fileName}")
                 startDownloadPolling()
-            }.onFailure { err ->
-                emitToast(err.message ?: "Download failed")
+            }.onFailure {
+                emitToast(it.message ?: "Download failed")
             }
         }
     }
 
     fun openDownload(item: DownloadEntity) {
         container.downloadRepository.openDownload(item).onFailure {
-            emitToast(it.message ?: "No app available to open this file")
+            emitToast(it.message ?: "No app available to open file")
         }
     }
 
@@ -247,87 +385,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Settings actions
+    fun setSourceQuery(q: String) { _sourceQuery.value = q }
+    fun confirmAge() = viewModelScope.launch { container.settingsRepository.setAgeConfirmed(true) }
+    fun resetAgeGate() = viewModelScope.launch { container.settingsRepository.setAgeConfirmed(false); emitToast("18+ confirmation reset") }
+
     fun setDefaultSource(sourceId: String) = viewModelScope.launch {
         container.settingsRepository.setDefaultSource(sourceId)
-        emitToast("Default source: ${SourceRepository.getById(sourceId).name}")
+        container.sourceRepository.setDefaultSource(sourceId)
+        emitToast("Default source: ${SourceRepository.nameFor(sourceId)}")
     }
 
-    fun setAmoledTheme(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setAmoledTheme(enabled)
-    }
-
-    fun setPinkAccent(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setPinkAccent(enabled)
-    }
-
-    fun setPaletteId(id: String) = viewModelScope.launch {
-        container.settingsRepository.setPaletteId(id)
-    }
-
-    fun setLoadingShapesOn(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setLoadingShapesOn(enabled)
-    }
-
-    fun setLoadingShapeSet(index: Int) = viewModelScope.launch {
-        container.settingsRepository.setLoadingShapeSet(index)
-    }
-
-    fun setDynamicControls(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setDynamicControls(enabled)
-    }
-
+    fun setAmoledTheme(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setAmoledTheme(enabled) }
+    fun setPinkAccent(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setPinkAccent(enabled) }
+    fun setPaletteId(id: String) = viewModelScope.launch { container.settingsRepository.setPaletteId(id) }
+    fun setLoadingShapesOn(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setLoadingShapesOn(enabled) }
+    fun setLoadingShapeSet(idx: Int) = viewModelScope.launch { container.settingsRepository.setLoadingShapeSet(idx) }
+    fun setDynamicControls(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setDynamicControls(enabled) }
     fun setFullscreenMode(enabled: Boolean) = viewModelScope.launch {
         container.settingsRepository.setFullscreenMode(enabled)
-        playerController.update { it.copy(isFullscreen = enabled) }
+        playerController.setFullscreen(enabled)
     }
-
-    fun setAutoplay(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setAutoplay(enabled)
+    fun setAutoplay(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setAutoplay(enabled) }
+    fun setDefaultVolume(vol: Float) = viewModelScope.launch {
+        container.settingsRepository.setDefaultVolume(vol)
+        playerController.setVolume(vol)
     }
-
-    fun setDefaultVolume(volume: Float) = viewModelScope.launch {
-        container.settingsRepository.setDefaultVolume(volume)
-        playerController.setVolume(volume)
-    }
-
-    fun setPreferredQuality(quality: String) = viewModelScope.launch {
-        container.settingsRepository.setPreferredQuality(quality)
-    }
-
-    fun setAllowLandscape(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setAllowLandscape(enabled)
-    }
-
-    fun setSafeBrowsing(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setSafeBrowsing(enabled)
-    }
-
-    fun setThirdPartyCookies(enabled: Boolean) = viewModelScope.launch {
-        container.settingsRepository.setThirdPartyCookies(enabled)
-    }
+    fun setPreferredQuality(q: String) = viewModelScope.launch { container.settingsRepository.setPreferredQuality(q) }
+    fun setAllowLandscape(enabled: Boolean) = viewModelScope.launch { container.settingsRepository.setAllowLandscape(enabled) }
 
     fun clearHistory() = viewModelScope.launch {
-        container.historyRepository.clearAll()
-        emitToast("Browsing history cleared")
+        container.playbackHistoryRepository.clearAll()
+        container.sourceRepository.clearHistoryMeta()
+        emitToast("Playback history cleared")
     }
 
     fun clearCache() = viewModelScope.launch {
-        playerController.clearWebViewCacheAndCookies(clearCookies = false)
+        MediaCacheProvider.clearDiskCache(app)
         app.imageLoader.diskCache?.clear()
-        emitToast("Cache cleared")
+        emitToast("Media cache cleared")
     }
 
     fun clearThumbnails() = viewModelScope.launch {
-        container.likedRepository.clearSavedThumbnails()
         app.imageLoader.memoryCache?.clear()
-        emitToast("Thumbnails cleared")
-    }
-
-    fun clearBrowsingData() = viewModelScope.launch {
-        playerController.clearWebViewCacheAndCookies(clearCookies = true)
-        container.historyRepository.clearAll()
-        emitToast("Browsing data cleared")
+        emitToast("Thumbnail cache cleared")
     }
 
     fun clearLikedHistory() = viewModelScope.launch {
@@ -335,11 +435,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emitToast("Liked history cleared")
     }
 
+    // Real-time ad unlock backend sync
+    suspend fun startAdUnlock(): ViewerUnlockStart =
+        ViewerBackendClient.startUnlockSession(app, container.settingsRepository, settings.value)
+
+    suspend fun verifyAdUnlock(sessionId: String, code: String = ""): ViewerUnlockVerify {
+        val res = ViewerBackendClient.verifyUnlockSession(app, container.settingsRepository, settings.value, sessionId, code)
+        if (res.verified) emitToast(res.message)
+        return res
+    }
+
+    fun syncBackendNow() = viewModelScope.launch {
+        val ok = ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
+        emitToast(if (ok) "Synced with server" else "Server unreachable")
+    }
+
+    fun clearPendingAdSession() = viewModelScope.launch {
+        container.settingsRepository.setPendingSession("")
+    }
+
     fun emitToast(message: String) {
         _toastMessage.tryEmit(message)
     }
 
     override fun onCleared() {
+        posPollJob?.cancel()
+        prefetchJob?.cancel()
         downloadPollJob?.cancel()
         playerController.release()
         super.onCleared()

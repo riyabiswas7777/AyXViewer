@@ -4,30 +4,45 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import ayx.viewer.data.models.LikedVideoEntity
+import androidx.room.Transaction
+import ayx.viewer.data.models.LikedVideo
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LikedVideoDao {
 
     @Query("SELECT * FROM liked_videos ORDER BY likedAt DESC")
-    fun observeAll(): Flow<List<LikedVideoEntity>>
+    fun observeAll(): Flow<List<LikedVideo>>
 
-    @Query("SELECT canonicalUrl FROM liked_videos")
-    fun observeCanonicalUrls(): Flow<List<String>>
+    @Query("SELECT videoId FROM liked_videos")
+    fun observeLikedIds(): Flow<List<String>>
 
-    @Query("SELECT * FROM liked_videos WHERE canonicalUrl = :canonicalUrl LIMIT 1")
-    suspend fun findByCanonicalUrl(canonicalUrl: String): LikedVideoEntity?
+    @Query("SELECT * FROM liked_videos WHERE videoId = :videoId LIMIT 1")
+    suspend fun findById(videoId: String): LikedVideo?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entity: LikedVideoEntity): Long
+    suspend fun insert(entity: LikedVideo)
 
-    @Query("DELETE FROM liked_videos WHERE canonicalUrl = :canonicalUrl")
-    suspend fun deleteByCanonicalUrl(canonicalUrl: String)
-
-    @Query("DELETE FROM liked_videos WHERE id = :id")
-    suspend fun deleteById(id: Long)
+    @Query("DELETE FROM liked_videos WHERE videoId = :videoId")
+    suspend fun deleteById(videoId: String)
 
     @Query("DELETE FROM liked_videos")
     suspend fun deleteAll()
+
+    /**
+     * Atomic Room transaction prevents duplicates and guarantees consistent
+     * toggle semantics under rapid taps or concurrent scrolls.
+     * Returns true when inserted (liked), false when deleted (unliked).
+     */
+    @Transaction
+    suspend fun toggleLikeAtomic(video: LikedVideo): Boolean {
+        val existing = findById(video.videoId)
+        return if (existing != null) {
+            deleteById(video.videoId)
+            false
+        } else {
+            insert(video)
+            true
+        }
+    }
 }

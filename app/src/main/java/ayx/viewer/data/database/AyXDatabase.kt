@@ -4,23 +4,29 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import ayx.viewer.data.models.BrowsingHistoryEntity
 import ayx.viewer.data.models.DownloadEntity
-import ayx.viewer.data.models.LikedVideoEntity
+import ayx.viewer.data.models.LikedVideo
+import ayx.viewer.data.models.PlaybackHistoryEntity
+import ayx.viewer.data.models.SourceConfigEntity
+import ayx.viewer.data.models.VideoMetadataEntity
 
 @Database(
     entities = [
-        LikedVideoEntity::class,
-        BrowsingHistoryEntity::class,
+        VideoMetadataEntity::class,
+        LikedVideo::class,
         DownloadEntity::class,
+        SourceConfigEntity::class,
+        PlaybackHistoryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AyXDatabase : RoomDatabase() {
+    abstract fun videoMetadataDao(): VideoMetadataDao
     abstract fun likedVideoDao(): LikedVideoDao
-    abstract fun historyDao(): HistoryDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun sourceConfigDao(): SourceConfigDao
+    abstract fun playbackHistoryDao(): PlaybackHistoryDao
 
     companion object {
         @Volatile

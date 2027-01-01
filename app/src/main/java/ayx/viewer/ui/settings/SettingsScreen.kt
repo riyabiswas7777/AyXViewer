@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ayx.viewer.BuildConfig
+import ayx.viewer.data.models.SourceConfigEntity
 import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.data.repository.SourceRepository
 import ayx.viewer.theme.AYX_VIEWER_PALETTES
@@ -69,6 +70,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(
     settings: ViewerSettings,
+    sources: List<SourceConfigEntity>,
     onOpenAdUnlock: () -> Unit,
     onSyncBackend: () -> Unit,
     onSetDefaultSource: (String) -> Unit,
@@ -86,10 +88,7 @@ fun SettingsScreen(
     onSetDefaultVolume: (Float) -> Unit,
     onSetPreferredQuality: (String) -> Unit,
     onSetAllowLandscape: (Boolean) -> Unit,
-    onClearBrowsingData: () -> Unit,
     onClearLikedHistory: () -> Unit,
-    onSetSafeBrowsing: (Boolean) -> Unit,
-    onSetThirdPartyCookies: (Boolean) -> Unit,
     onResetAgeGate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,9 +100,7 @@ fun SettingsScreen(
             delay(1_000L)
         }
     }
-    val defaultSourceName = remember(settings.defaultSourceId) {
-        SourceRepository.getById(settings.defaultSourceId).name
-    }
+    val defaultSourceName = remember(settings.defaultSourceId) { SourceRepository.nameFor(settings.defaultSourceId) }
     val unlocked = settings.isUnlocked(nowMs)
     val liveClock = settings.formatLiveCountdown(nowMs)
     val accent = MaterialTheme.colorScheme.primary
@@ -115,7 +112,6 @@ fun SettingsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // AyXlate-style Live Ad Timer Hero Card
         item(key = "ad_timer_card") {
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -140,7 +136,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "${settings.stepDurations.size}-step browser check · +${ViewerSettings.formatMinutes(settings.unlockMinutes)} reward",
+                                text = "${settings.stepDurations.size}-step verification · +${ViewerSettings.formatMinutes(settings.unlockMinutes)} reward",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontSize = 12.sp,
                             )
@@ -168,11 +164,11 @@ fun SettingsScreen(
             SettingsSection("General") {
                 ActionRow("Default source", defaultSourceName) { activeDialog = "default_source" }
                 RowDivider()
-                ActionRow("Clear browsing history", "Remove last visited records") { onClearHistory() }
+                ActionRow("Clear playback history", "Remove saved positions and visit history") { onClearHistory() }
                 RowDivider()
-                ActionRow("Clear cache", "Purge WebView and disk image cache") { onClearCache() }
+                ActionRow("Clear media cache", "Purge Media3 HTTP disk cache & image cache") { onClearCache() }
                 RowDivider()
-                ActionRow("Clear thumbnails", "Delete cached liked thumbnails") { onClearThumbnails() }
+                ActionRow("Clear thumbnails", "Release in-memory thumbnail cache") { onClearThumbnails() }
             }
         }
 
@@ -185,16 +181,10 @@ fun SettingsScreen(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Colour Palette", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AYX_VIEWER_PALETTES.forEach { p ->
                             val sel = p.id == settings.paletteId
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.clickable { onSetPaletteId(p.id) },
-                            ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onSetPaletteId(p.id) }) {
                                 Box(
                                     Modifier
                                         .size(38.dp)
@@ -204,12 +194,7 @@ fun SettingsScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (sel) {
-                                        Icon(
-                                            Icons.Outlined.Check,
-                                            null,
-                                            tint = if (p.primary == Color.White) Color.Black else Color.White,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Icon(Icons.Outlined.Check, null, tint = if (p.primary == Color.White) Color.Black else Color.White, modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -219,34 +204,27 @@ fun SettingsScreen(
                     }
                 }
                 RowDivider()
-                ToggleRow("Loading shapes (M3 Morph)", "Animated badge morphing behind icons", settings.loadingShapesOn, onSetLoadingShapesOn)
+                ToggleRow("Loading shapes (M3 Morph)", "Animated morphing indicators", settings.loadingShapesOn, onSetLoadingShapesOn)
                 if (settings.loadingShapesOn) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ViewerLoadingShapes.names.forEachIndexed { idx, name ->
-                            FilterChip(
-                                selected = settings.loadingShapeSet == idx,
-                                onClick = { onSetLoadingShapeSet(idx) },
-                                label = { Text(name, fontSize = 12.sp) },
-                            )
+                            FilterChip(selected = settings.loadingShapeSet == idx, onClick = { onSetLoadingShapeSet(idx) }, label = { Text(name, fontSize = 12.sp) })
                         }
                     }
                 }
                 RowDivider()
                 ToggleRow("Dynamic control visibility", "Auto-fade player controls when idle", settings.dynamicControls, onSetDynamicControls)
                 RowDivider()
-                ToggleRow("Fullscreen mode", "Hide bottom capsule on Home", settings.fullscreenMode, onSetFullscreenMode)
+                ToggleRow("Fullscreen mode", "Hide header & bottom bar on Home", settings.fullscreenMode, onSetFullscreenMode)
             }
         }
 
         item(key = "sec_playback") {
             SettingsSection("Playback") {
-                ToggleRow("Autoplay", "Start direct video streams automatically", settings.autoplay, onSetAutoplay)
+                ToggleRow("Autoplay", "Start video playback automatically", settings.autoplay, onSetAutoplay)
                 RowDivider()
                 ActionRow("Default volume", "${(settings.defaultVolume * 100).toInt()}%") { activeDialog = "volume" }
                 RowDivider()
@@ -258,13 +236,7 @@ fun SettingsScreen(
 
         item(key = "sec_privacy") {
             SettingsSection("Privacy") {
-                ActionRow("Clear browsing data", "Wipe cookies, history, and WebView cache") { activeDialog = "confirm_clear_data" }
-                RowDivider()
-                ActionRow("Clear liked history", "Remove all saved Liked videos") { activeDialog = "confirm_clear_liked" }
-                RowDivider()
-                ToggleRow("Safe Browsing", "Warn about unsafe or deceptive sites", settings.safeBrowsingEnabled, onSetSafeBrowsing)
-                RowDivider()
-                ToggleRow("Third-party cookies", "Disabled by default for stronger privacy", settings.allowThirdPartyCookies, onSetThirdPartyCookies)
+                ActionRow("Clear liked videos", "Remove all saved Liked video records") { activeDialog = "confirm_clear_liked" }
                 RowDivider()
                 ActionRow("18+ confirmation", if (settings.ageConfirmed) "Confirmed (tap to reset)" else "Required") { onResetAgeGate() }
             }
@@ -276,7 +248,7 @@ fun SettingsScreen(
                 RowDivider()
                 InfoRow("Version", BuildConfig.VERSION_NAME)
                 RowDivider()
-                ActionRow("Developer information", "Kotlin · Compose · Room · Media3 · AyXlate UI") { activeDialog = "developer" }
+                ActionRow("Engine", "Native Media3 ExoPlayer (No WebView)") { activeDialog = "engine" }
                 RowDivider()
                 ActionRow("Privacy Policy", "On-device storage, zero tracking") { activeDialog = "privacy_policy" }
                 RowDivider()
@@ -293,19 +265,16 @@ fun SettingsScreen(
                 title = { Text("Default Source", color = Color.White) },
                 text = {
                     LazyColumn(modifier = Modifier.height(340.dp)) {
-                        items(SourceRepository.sources, key = { it.id }) { src ->
-                            val selected = src.id == settings.defaultSourceId
+                        items(sources, key = { it.sourceId }) { src ->
+                            val selected = src.sourceId == settings.defaultSourceId
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onSetDefaultSource(src.id)
-                                        activeDialog = null
-                                    }
-                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                Modifier.fillMaxWidth().clickable {
+                                    onSetDefaultSource(src.sourceId)
+                                    activeDialog = null
+                                }.padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f)) {
                                     Text(src.name, color = Color.White, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                                     Text(src.host, style = MaterialTheme.typography.bodyMedium, fontSize = 11.sp)
                                 }
@@ -315,9 +284,7 @@ fun SettingsScreen(
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { activeDialog = null }) { Text("Close", color = accent) }
-                },
+                confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close", color = accent) } },
             )
         }
         "volume" -> {
@@ -332,22 +299,12 @@ fun SettingsScreen(
                         Slider(
                             value = tempVol,
                             onValueChange = { tempVol = it },
-                            colors = SliderDefaults.colors(
-                                thumbColor = accent,
-                                activeTrackColor = accent,
-                                inactiveTrackColor = AyXColors.CardElevated,
-                            ),
+                            colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = AyXColors.CardElevated),
                         )
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { onSetDefaultVolume(tempVol); activeDialog = null }) {
-                        Text("Save", color = accent)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) }
-                },
+                confirmButton = { TextButton(onClick = { onSetDefaultVolume(tempVol); activeDialog = null }) { Text("Save", color = accent) } },
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) } },
             )
         }
         "quality" -> {
@@ -360,10 +317,7 @@ fun SettingsScreen(
                         ViewerSettings.QUALITY_OPTIONS.forEach { option ->
                             val selected = option == settings.preferredQuality
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSetPreferredQuality(option); activeDialog = null }
-                                    .padding(vertical = 12.dp),
+                                Modifier.fillMaxWidth().clickable { onSetPreferredQuality(option); activeDialog = null }.padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(option, color = Color.White, modifier = Modifier.weight(1f))
@@ -372,82 +326,39 @@ fun SettingsScreen(
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { activeDialog = null }) { Text("Close", color = accent) }
-                },
-            )
-        }
-        "confirm_clear_data" -> {
-            ConfirmClearDialog(
-                title = "Clear browsing data?",
-                body = "This removes cookies, browsing history, and cached WebView files.",
-                onConfirm = { onClearBrowsingData(); activeDialog = null },
-                onDismiss = { activeDialog = null },
+                confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("Close", color = accent) } },
             )
         }
         "confirm_clear_liked" -> {
-            ConfirmClearDialog(
-                title = "Clear liked history?",
-                body = "All saved video links and cached thumbnails will be removed.",
-                onConfirm = { onClearLikedHistory(); activeDialog = null },
-                onDismiss = { activeDialog = null },
+            AlertDialog(
+                onDismissRequest = { activeDialog = null },
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text("Clear liked videos?", color = Color.White) },
+                text = { Text("All saved video records will be permanently removed.", style = MaterialTheme.typography.bodyMedium) },
+                confirmButton = { TextButton(onClick = { onClearLikedHistory(); activeDialog = null }) { Text("Clear", color = AyXColors.Error, fontWeight = FontWeight.SemiBold) } },
+                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) } },
             )
         }
-        "developer" -> {
-            SimpleInfoDialog(
-                title = "AyX Viewer",
-                body = "Version ${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE})\n\nNative Android multi-source viewer styled with AyXlate's Round-40 header, monochrome tonal cards, M3 morphing shapes, and real-time 3-step ad timer unlock.",
-                onDismiss = { activeDialog = null },
-            )
-        }
-        "privacy_policy" -> {
-            SimpleInfoDialog(
-                title = "Privacy Policy",
-                body = "All Liked URLs, browsing history, downloads metadata, and preferences stay local on your device. Only a salted device hash is sent to imayx.in when checking your ad-unlock timer. Third-party sites follow their own privacy policies.",
-                onDismiss = { activeDialog = null },
-            )
-        }
-        "licences" -> {
-            SimpleInfoDialog(
-                title = "Open Source Licences",
-                body = "• AndroidX Core, Activity, Lifecycle, Navigation, WebKit (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)",
-                onDismiss = { activeDialog = null },
-            )
-        }
+        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Pure native Media3 ExoPlayer with 256 MB LRU disk cache, 1-item lookahead prefetch, 5-table Room Database, deterministic videoId Like transactions, and 14 source adapters. Zero WebView.", { activeDialog = null })
+        "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Liked videos, playback positions, downloads metadata, and source configs remain local on your device. Only a salted device hash is sent to imayx.in when verifying the ad-unlock timer.", { activeDialog = null })
+        "licences" -> SimpleInfoDialog("Open Source Licences", "• AndroidX Core, Activity, Lifecycle, Navigation (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)", { activeDialog = null })
     }
 }
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column {
-        Text(
-            text = title.uppercase(),
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
-        )
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) { content() }
+        Text(title.uppercase(), color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) { content() }
         }
     }
 }
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    Row(Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
         }
@@ -468,14 +379,8 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheck
 
 @Composable
 private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
         }
@@ -485,12 +390,7 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
 
 @Composable
 private fun InfoRow(title: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
@@ -502,30 +402,12 @@ private fun RowDivider() {
 }
 
 @Composable
-private fun ConfirmClearDialog(title: String, body: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(title, color = Color.White) },
-        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Clear", color = AyXColors.Error, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = AyXColors.TextSecondary) }
-        },
-    )
-}
-
-@Composable
 private fun SimpleInfoDialog(title: String, body: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(title, color = Color.White) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("OK", color = MaterialTheme.colorScheme.primary) }
-        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = MaterialTheme.colorScheme.primary) } },
     )
 }

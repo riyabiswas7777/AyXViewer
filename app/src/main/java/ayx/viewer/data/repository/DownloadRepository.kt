@@ -62,7 +62,7 @@ class DownloadRepository(
                 downloadId = id,
                 fileName = fileName,
                 sourceUrl = safeUrl,
-                sourceName = sourceName.ifBlank { SourceRepository.displayNameForUrl(safeUrl) },
+                sourceName = sourceName.ifBlank { UrlValidator.extractHost(safeUrl).ifBlank { "Media" } },
                 localPath = localFile.absolutePath,
                 mimeType = resolvedMime,
                 status = DownloadStatus.PENDING,

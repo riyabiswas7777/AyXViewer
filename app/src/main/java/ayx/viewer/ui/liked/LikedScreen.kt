@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,20 +48,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ayx.viewer.data.models.LikedVideoEntity
+import ayx.viewer.data.models.LikedVideo
+import ayx.viewer.data.repository.SourceRepository
 import ayx.viewer.security.UrlValidator
 import ayx.viewer.theme.AyXColors
 import ayx.viewer.ui.components.AmoledEmptyState
 import ayx.viewer.ui.components.SourceFavicon
 import coil.compose.SubcomposeAsyncImage
-import java.io.File
 
 @Composable
 fun LikedScreen(
-    items: List<LikedVideoEntity>,
-    onOpen: (LikedVideoEntity) -> Unit,
+    items: List<LikedVideo>,
+    onOpenVideo: (LikedVideo) -> Unit,
     onCopyUrl: (String) -> Unit,
-    onRemove: (LikedVideoEntity) -> Unit,
+    onUnlike: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var gridMode by remember { mutableStateOf(false) }
@@ -77,12 +77,9 @@ fun LikedScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
                 Text("Liked", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    text = "${items.size} saved",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text("${items.size} saved", style = MaterialTheme.typography.bodyMedium)
             }
             IconButton(onClick = { gridMode = !gridMode }) {
                 Icon(
@@ -97,7 +94,7 @@ fun LikedScreen(
             AmoledEmptyState(
                 icon = Icons.Outlined.FavoriteBorder,
                 title = "No liked videos yet",
-                subtitle = "Tap the heart button while viewing any source to save its original URL here.",
+                subtitle = "Tap the heart button on any video to save its permanent ID, media link, and playback position here.",
                 modifier = Modifier.weight(1f),
             )
         } else if (gridMode) {
@@ -108,12 +105,12 @@ fun LikedScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(items, key = { it.id }) { item ->
+                items(items, key = { it.videoId }) { item ->
                     LikedGridCard(
                         item = item,
-                        onOpen = { onOpen(item) },
+                        onOpen = { onOpenVideo(item) },
                         onCopy = { onCopyUrl(item.originalUrl) },
-                        onRemove = { onRemove(item) },
+                        onUnlike = { onUnlike(item.videoId) },
                     )
                 }
             }
@@ -123,12 +120,12 @@ fun LikedScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(items, key = { it.id }) { item ->
+                items(items, key = { it.videoId }) { item ->
                     LikedListRow(
                         item = item,
-                        onOpen = { onOpen(item) },
+                        onOpen = { onOpenVideo(item) },
                         onCopy = { onCopyUrl(item.originalUrl) },
-                        onRemove = { onRemove(item) },
+                        onUnlike = { onUnlike(item.videoId) },
                     )
                 }
             }
@@ -138,69 +135,33 @@ fun LikedScreen(
 
 @Composable
 private fun LikedListRow(
-    item: LikedVideoEntity,
+    item: LikedVideo,
     onOpen: () -> Unit,
     onCopy: () -> Unit,
-    onRemove: () -> Unit,
+    onUnlike: () -> Unit,
 ) {
+    val srcName = remember(item.sourceId) { SourceRepository.nameFor(item.sourceId) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = AyXColors.Card,
         border = BorderStroke(0.5.dp, AyXColors.Hairline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LikedThumbnail(
-                thumbnailPath = item.thumbnailPath,
-                originalUrl = item.originalUrl,
-                sourceName = item.sourceName,
-                modifier = Modifier.size(62.dp),
-            )
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            LikedThumbnail(item.thumbnailUrl, item.originalUrl, srcName, Modifier.size(64.dp))
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.sourceName,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
+            Column(Modifier.weight(1f)) {
+                Text(srcName, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = item.title.ifBlank { item.sourceName },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(item.title?.takeIf { it.isNotBlank() } ?: srcName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    text = item.originalUrl,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(item.originalUrl, style = MaterialTheme.typography.bodyMedium, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = onCopy, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = "Copy link",
-                    tint = AyXColors.TextSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
+            IconButton(onClick = onCopy, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Outlined.ContentCopy, "Copy URL", tint = AyXColors.TextSecondary, modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = "Unlike",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
+            IconButton(onClick = onUnlike, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Favorite, "Unlike", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -208,69 +169,40 @@ private fun LikedListRow(
 
 @Composable
 private fun LikedGridCard(
-    item: LikedVideoEntity,
+    item: LikedVideo,
     onOpen: () -> Unit,
     onCopy: () -> Unit,
-    onRemove: () -> Unit,
+    onUnlike: () -> Unit,
 ) {
+    val srcName = remember(item.sourceId) { SourceRepository.nameFor(item.sourceId) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = AyXColors.Card,
         border = BorderStroke(0.5.dp, AyXColors.Hairline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            LikedThumbnail(
-                thumbnailPath = item.thumbnailPath,
-                originalUrl = item.originalUrl,
-                sourceName = item.sourceName,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1.35f),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = item.sourceName,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            Text(
-                text = item.title.ifBlank { item.sourceName },
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = item.originalUrl,
-                style = MaterialTheme.typography.bodyMedium,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
+        Column(Modifier.padding(10.dp)) {
+            Box {
+                LikedThumbnail(item.thumbnailUrl, item.originalUrl, srcName, Modifier.fillMaxWidth().aspectRatio(1.25f))
+                if (!item.mediaUrl.isNullOrBlank()) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy link",
-                        tint = AyXColors.TextSecondary,
-                        modifier = Modifier.size(16.dp),
+                        imageVector = Icons.Outlined.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.align(Alignment.Center).size(32.dp),
                     )
                 }
-                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = "Unlike",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(srcName, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(item.title?.takeIf { it.isNotBlank() } ?: srcName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.originalUrl, style = MaterialTheme.typography.bodyMedium, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.ContentCopy, "Copy URL", tint = AyXColors.TextSecondary, modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = onUnlike, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Favorite, "Unlike", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -279,34 +211,30 @@ private fun LikedGridCard(
 
 @Composable
 private fun LikedThumbnail(
-    thumbnailPath: String?,
+    thumbnailUrl: String?,
     originalUrl: String,
     sourceName: String,
     modifier: Modifier = Modifier,
 ) {
-    val file = thumbnailPath?.let { File(it) }?.takeIf { it.isFile && it.length() > 0L }
-    if (file != null) {
+    val safeThumb = thumbnailUrl?.takeIf { it.isNotBlank() }
+    if (safeThumb != null) {
         SubcomposeAsyncImage(
-            model = file,
+            model = safeThumb,
             contentDescription = sourceName,
             contentScale = ContentScale.Crop,
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(AyXColors.CardElevated),
+            modifier = modifier.clip(RoundedCornerShape(12.dp)).background(AyXColors.CardElevated),
             error = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    SourceFavicon(UrlValidator.faviconUrlFor(originalUrl), sourceName, size = 36.dp)
+                    SourceFavicon(UrlValidator.faviconUrlFor(originalUrl), sourceName, size = 34.dp)
                 }
             },
         )
     } else {
         Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(AyXColors.CardElevated),
+            modifier = modifier.clip(RoundedCornerShape(12.dp)).background(AyXColors.CardElevated),
             contentAlignment = Alignment.Center,
         ) {
-            SourceFavicon(UrlValidator.faviconUrlFor(originalUrl), sourceName, size = 36.dp)
+            SourceFavicon(UrlValidator.faviconUrlFor(originalUrl), sourceName, size = 34.dp)
         }
     }
 }
