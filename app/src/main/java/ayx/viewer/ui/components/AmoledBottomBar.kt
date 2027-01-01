@@ -77,7 +77,7 @@ fun AmoledBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                AyXTab.entries.forEach { tab ->
+                AyXTab.bottomBarTabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val interaction = remember { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()

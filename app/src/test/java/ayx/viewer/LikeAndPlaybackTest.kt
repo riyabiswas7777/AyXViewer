@@ -267,4 +267,15 @@ class LikeAndPlaybackTest {
         assertTrue(newer.hasUpdateAvailable(currentVersionCode = 1))
         assertFalse(newer.hasUpdateAvailable(currentVersionCode = 2))
     }
+
+    @Test
+    fun urlValidator_sameRootDomainBlocksOffSiteRedirects() {
+        assertTrue(UrlValidator.isSameRootDomain("https://pin.porn/video/123", "pin.porn"))
+        assertTrue(UrlValidator.isSameRootDomain("https://www.pin.porn/trending", "pin.porn"))
+        assertTrue(UrlValidator.isSameRootDomain("https://m.pin.porn/watch", "pin.porn"))
+        assertTrue(UrlValidator.isSameRootDomain("https://swag.live/en/reels", "swag.live"))
+        assertFalse(UrlValidator.isSameRootDomain("https://fomo7.com/signup", "pin.porn"))
+        assertFalse(UrlValidator.isSameRootDomain("https://evil-pin.porn.example/ad", "pin.porn"))
+        assertFalse(UrlValidator.isSameRootDomain("javascript:alert(1)", "pin.porn"))
+    }
 }

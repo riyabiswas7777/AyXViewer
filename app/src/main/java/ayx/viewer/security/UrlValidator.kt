@@ -64,6 +64,18 @@ object UrlValidator {
         return host.lowercase(Locale.ROOT).removePrefix("www.")
     }
 
+    /**
+     * Strict same-site navigation guard for the in-app WebView:
+     * keeps browsing locked to the selected source domain and its subdomains,
+     * blocking cross-domain redirect hijacks (e.g. betting/spam landing pages).
+     */
+    fun isSameRootDomain(url: String?, allowedHost: String): Boolean {
+        val targetHost = extractHost(url)
+        val root = allowedHost.lowercase(Locale.ROOT).removePrefix("www.").trimEnd('.')
+        if (targetHost.isBlank() || root.isBlank()) return false
+        return targetHost == root || targetHost.endsWith(".$root")
+    }
+
     fun isDirectVideoUrl(url: String?): Boolean {
         val safe = normalizeHttpsUrl(url) ?: return false
         val path = runCatching { URI(safe).rawPath }.getOrNull().orEmpty().lowercase(Locale.ROOT)

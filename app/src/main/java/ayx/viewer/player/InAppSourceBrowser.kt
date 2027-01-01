@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +96,8 @@ fun InAppSourceBrowser(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val safeInitial = remember(initialUrl) { UrlValidator.normalizeHttpsUrl(initialUrl).orEmpty() }
+    val allowedHost = remember(safeInitial) { UrlValidator.extractHost(safeInitial) }
+    val latestAllowedHost by rememberUpdatedState(allowedHost)
     var currentUrl by remember(safeInitial) { mutableStateOf(safeInitial) }
     var currentTitle by remember(safeInitial) { mutableStateOf<String?>(null) }
     var loadProgress by remember { mutableIntStateOf(0) }
@@ -136,10 +139,13 @@ fun InAppSourceBrowser(
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val raw = request?.url?.toString() ?: return true
-                    val normalized = UrlValidator.normalizeHttpsUrl(raw)
-                    return if (normalized == null) {
-                        true // Block unsafe schemes (javascript:, file:, content:, intent:)
-                    } else if (normalized != raw) {
+                    val normalized = UrlValidator.normalizeHttpsUrl(raw) ?: return true
+                    // Lock navigation strictly to the selected source domain (block cross-site redirects like FOMO7).
+                    val rootHost = latestAllowedHost
+                    if (rootHost.isNotBlank() && !UrlValidator.isSameRootDomain(normalized, rootHost)) {
+                        return true
+                    }
+                    return if (normalized != raw) {
                         view?.loadUrl(normalized)
                         true
                     } else {

@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -228,15 +229,25 @@ class MainActivity : ComponentActivity() {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Surface(
-                                            onClick = { showSearch = true },
+                                            onClick = {
+                                                selectTab(if (currentTab == AyXTab.SOURCES) AyXTab.HOME else AyXTab.SOURCES)
+                                            },
                                             interactionSource = leftSrc,
                                             shape = CircleShape,
-                                            color = Color(0xFF000000),
-                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                            color = if (currentTab == AyXTab.SOURCES) accent.copy(alpha = 0.22f) else Color(0xFF171A20),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (currentTab == AyXTab.SOURCES) accent else Color.White.copy(alpha = 0.12f),
+                                            ),
                                             modifier = Modifier.size(44.dp).graphicsLayer { scaleX = leftScale; scaleY = leftScale },
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(painterResource(R.drawable.ic_brand_mark), "Reels Po*N", tint = Color.Unspecified, modifier = Modifier.size(26.dp))
+                                                Icon(
+                                                    imageVector = Icons.Filled.GridView,
+                                                    contentDescription = "Sources",
+                                                    tint = if (currentTab == AyXTab.SOURCES) accent else Color.White,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
                                             }
                                         }
                                         Box(
