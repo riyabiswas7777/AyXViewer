@@ -173,10 +173,19 @@ class LikeAndPlaybackTest {
     }
 
     @Test
-    fun sourceAdapters_all14RegisteredAndHonestlyReportUnsupportedWithoutApi() = runTest {
-        assertEquals(14, SourceAdapterRegistry.adapters.size)
-        val ids = SourceAdapterRegistry.adapters.map { it.sourceId }.toSet()
-        assertEquals(14, ids.size)
+    fun sourceAdapters_all7RegisteredWithExactHardcodedUrls() = runTest {
+        val expected = mapOf(
+            "pin_porn" to "https://pin.porn/",
+            "reelsmunkey" to "https://reelsmunkey.com/",
+            "xxxfollow" to "https://www.xxxfollow.com/",
+            "xxtok" to "https://xxtok.com/",
+            "shorts_xxx" to "https://www.shorts.xxx/",
+            "swag_live" to "https://swag.live/en",
+            "viralxxxporn" to "https://viralxxxporn.com/",
+        )
+        assertEquals(7, SourceAdapterRegistry.adapters.size)
+        val actual = SourceAdapterRegistry.adapters.associate { it.sourceId to it.baseUrl }
+        assertEquals(expected, actual)
         for (adapter in SourceAdapterRegistry.adapters) {
             val res = adapter.fetchVideos(customFeedUrl = null, page = 1)
             assertTrue("Expected Unsupported for ${adapter.sourceId}", res is SourceFetchResult.Unsupported)
@@ -232,5 +241,20 @@ class LikeAndPlaybackTest {
         // Server ban MUST lock playback even when unlockedUntilMs is far in the future.
         val banned = active.copy(isBanned = true, adEnabled = false)
         assertFalse(banned.isUnlocked(localNow))
+    }
+
+    @Test
+    fun viewerSettings_updateCheckDetectsNewerVersionCode() {
+        val current = ViewerSettings(latestVersionCode = 1, latestVersionName = "1.0")
+        assertFalse(current.hasUpdateAvailable(currentVersionCode = 1))
+
+        val newer = ViewerSettings(
+            latestVersionCode = 2,
+            latestVersionName = "1.1",
+            updateUrl = "https://imayx.in/update-reels",
+            forceUpdate = true,
+        )
+        assertTrue(newer.hasUpdateAvailable(currentVersionCode = 1))
+        assertFalse(newer.hasUpdateAvailable(currentVersionCode = 2))
     }
 }

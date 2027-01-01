@@ -23,6 +23,9 @@ interface SourceConfigDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIgnore(items: List<SourceConfigEntity>)
 
+    @Query("DELETE FROM source_configs WHERE sourceId NOT IN (:keepIds)")
+    suspend fun deleteExcept(keepIds: List<String>)
+
     @Query("UPDATE source_configs SET apiEndpointUrl = :endpointUrl, supportsOfficialFeed = :hasFeed, lastError = NULL WHERE sourceId = :sourceId")
     suspend fun updateEndpoint(sourceId: String, endpointUrl: String?, hasFeed: Boolean)
 

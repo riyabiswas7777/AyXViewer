@@ -99,13 +99,13 @@ fun AyXViewerSplash(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_brand_mark),
-                contentDescription = "AyX Viewer",
+                contentDescription = "Reels Po*N",
                 tint = Color.Unspecified,
                 modifier = Modifier.size(64.dp),
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "AyX Viewer",
+                text = "Reels Po*N",
                 color = Color.White,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,

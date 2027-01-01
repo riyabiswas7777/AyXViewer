@@ -73,6 +73,7 @@ fun SettingsScreen(
     sources: List<SourceConfigEntity>,
     onOpenAdUnlock: () -> Unit,
     onSyncBackend: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onSetDefaultSource: (String) -> Unit,
     onClearHistory: () -> Unit,
     onClearCache: () -> Unit,
@@ -250,9 +251,18 @@ fun SettingsScreen(
 
         item(key = "sec_about") {
             SettingsSection("About") {
-                InfoRow("Application", "AyX Viewer")
+                InfoRow("Application", "Reels Po*N")
                 RowDivider()
                 InfoRow("Version", BuildConfig.VERSION_NAME)
+                RowDivider()
+                ActionRow(
+                    "Check for Updates",
+                    if (settings.hasUpdateAvailable(BuildConfig.VERSION_CODE)) {
+                        "Update available: ${settings.latestVersionName.ifBlank { "Build ${settings.latestVersionCode}" }}"
+                    } else {
+                        "Browser update via imayx.in/update-reels"
+                    },
+                ) { onCheckUpdates() }
                 RowDivider()
                 ActionRow("Engine", "Media3 ExoPlayer + Safe In-App Viewer") { activeDialog = "engine" }
                 RowDivider()
@@ -345,7 +355,7 @@ fun SettingsScreen(
                 dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) } },
             )
         }
-        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Direct in-app viewer (HTTPS-only, Safe Browsing, popup blocker, zero JS bridges) plus Media3 ExoPlayer for direct HTTPS video links. Backend manages only timer, installs, bans, and ad unlocks.", { activeDialog = null })
+        "engine" -> SimpleInfoDialog("Reels Po*N ${BuildConfig.VERSION_NAME}", "Direct in-app viewer (HTTPS-only, Safe Browsing, popup blocker, zero JS bridges) plus Media3 ExoPlayer for direct HTTPS video links. Backend manages only timer, installs, bans, updates, and ad unlocks.", { activeDialog = null })
         "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Liked videos, playback positions, downloads metadata, and source configs remain local on your device. Only a salted device hash is sent to imayx.in when verifying the ad-unlock timer.", { activeDialog = null })
         "licences" -> SimpleInfoDialog("Open Source Licences", "• AndroidX Core, Activity, Lifecycle, Navigation (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)", { activeDialog = null })
     }

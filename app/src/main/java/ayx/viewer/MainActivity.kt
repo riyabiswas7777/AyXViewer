@@ -87,10 +87,8 @@ import ayx.viewer.ui.components.AgeGateScreen
 import ayx.viewer.ui.components.AmoledBottomBar
 import ayx.viewer.ui.components.AyXViewerSplash
 import ayx.viewer.ui.components.SearchSheet
-import ayx.viewer.ui.downloads.DownloadsScreen
+import ayx.viewer.ui.components.UpdateDialog
 import ayx.viewer.ui.home.HomeScreen
-import ayx.viewer.ui.liked.LikedScreen
-import ayx.viewer.ui.likedplayer.LikedPlayerScreen
 import ayx.viewer.ui.settings.SettingsScreen
 import ayx.viewer.ui.sources.SourcesScreen
 import kotlinx.coroutines.launch
@@ -123,15 +121,14 @@ class MainActivity : ComponentActivity() {
             val feedVideos by viewModel.feedVideos.collectAsStateWithLifecycle()
             val feedStatus by viewModel.feedStatus.collectAsStateWithLifecycle()
             val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
-            val likedVideos by viewModel.likedVideos.collectAsStateWithLifecycle()
             val likedVideoIds by viewModel.likedVideoIds.collectAsStateWithLifecycle()
-            val downloads by viewModel.downloads.collectAsStateWithLifecycle()
             val activeSourceId by viewModel.activeSourceId.collectAsStateWithLifecycle()
             val sourceQuery by viewModel.sourceQuery.collectAsStateWithLifecycle()
 
             var showSplash by remember { mutableStateOf(true) }
             var showAdUnlock by remember { mutableStateOf(false) }
             var showSearch by remember { mutableStateOf(false) }
+            var updateDismissedForCode by remember { mutableStateOf(0) }
 
             LaunchedEffect(settings.allowLandscape, playbackState.isFullscreen, settings.fullscreenMode) {
                 requestedOrientation = if (settings.allowLandscape || playbackState.isFullscreen) {
@@ -162,9 +159,7 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         var currentTab by rememberSaveable { mutableStateOf(AyXTab.HOME) }
-                        var openLikedVideoId by rememberSaveable { mutableStateOf<String?>(null) }
-                        val currentRoute = if (openLikedVideoId != null) "liked_player/$openLikedVideoId" else currentTab.route
-                        val isLikedPlayer = openLikedVideoId != null
+                        val currentRoute = currentTab.route
                         val snackbarHostState = remember { SnackbarHostState() }
                         val clipboard = LocalClipboardManager.current
 
@@ -179,18 +174,14 @@ class MainActivity : ComponentActivity() {
                             if (tab != AyXTab.HOME && playbackState.isFullscreen) {
                                 viewModel.playerController.setFullscreen(false)
                             }
-                            openLikedVideoId = null
                             currentTab = tab
                         }
 
-                        BackHandler(enabled = !isLikedPlayer && currentTab == AyXTab.HOME && playbackState.isFullscreen) {
+                        BackHandler(enabled = currentTab == AyXTab.HOME && playbackState.isFullscreen) {
                             viewModel.playerController.setFullscreen(false)
                         }
-                        BackHandler(enabled = !isLikedPlayer && currentTab != AyXTab.HOME) {
+                        BackHandler(enabled = currentTab != AyXTab.HOME) {
                             currentTab = AyXTab.HOME
-                        }
-                        BackHandler(enabled = isLikedPlayer) {
-                            openLikedVideoId = null
                         }
 
                         fun openInExternalBrowser(url: String) {
@@ -207,15 +198,12 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val headerTitle = when (currentTab) {
-                            AyXTab.LIKED -> "Liked"
-                            AyXTab.DOWNLOADS -> "Downloads"
                             AyXTab.SOURCES -> "Sources"
                             AyXTab.SETTINGS -> "Settings"
-                            else -> "AyX Viewer"
+                            else -> "Reels Po*N"
                         }
 
-                        val hideChrome = isLikedPlayer ||
-                            (currentTab == AyXTab.HOME && (playbackState.isFullscreen || settings.fullscreenMode))
+                        val hideChrome = currentTab == AyXTab.HOME && (playbackState.isFullscreen || settings.fullscreenMode)
 
                         var sheetEntered by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { sheetEntered = true }
@@ -249,7 +237,7 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.size(44.dp).graphicsLayer { scaleX = leftScale; scaleY = leftScale },
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(painterResource(R.drawable.ic_brand_mark), "AyX Viewer", tint = Color.Unspecified, modifier = Modifier.size(26.dp))
+                                                Icon(painterResource(R.drawable.ic_brand_mark), "Reels Po*N", tint = Color.Unspecified, modifier = Modifier.size(26.dp))
                                             }
                                         }
                                         Box(
@@ -310,61 +298,16 @@ class MainActivity : ComponentActivity() {
                                         },
                                 ) {
                                     val ease = remember { CubicBezierEasing(0.18f, 0.90f, 0.20f, 1f) }
-                                    val likedPlayerId = openLikedVideoId
-                                    val screenKey = if (likedPlayerId != null) "liked_player:$likedPlayerId" else "tab:${currentTab.route}"
                                     AnimatedContent(
-                                        targetState = screenKey,
+                                        targetState = currentTab,
                                         transitionSpec = {
                                             (fadeIn(tween(180, easing = ease)) + scaleIn(tween(200, easing = ease), initialScale = 0.985f)) togetherWith
                                                 fadeOut(tween(120, easing = ease))
                                         },
                                         label = "mainTab",
-                                    ) { key ->
-                                        when {
-                                            key.startsWith("liked_player:") -> {
-                                                val videoId = key.removePrefix("liked_player:")
-                                                LikedPlayerScreen(
-                                                    videoId = videoId,
-                                                    settings = settings,
-                                                    playbackState = playbackState,
-                                                    likedVideoIds = likedVideoIds,
-                                                    playerController = viewModel.playerController,
-                                                    onLoadLiked = { id -> viewModel.loadLikedVideoById(id) },
-                                                    onSaveAndStop = viewModel::stopActivePlayer,
-                                                    onToggleLike = viewModel::toggleLike,
-                                                    onLikeWebPage = viewModel::toggleLikeWebPage,
-                                                    onCopyUrl = { url ->
-                                                        clipboard.setText(AnnotatedString(url))
-                                                        viewModel.emitToast("URL copied")
-                                                    },
-                                                    onOpenOriginal = ::openInExternalBrowser,
-                                                    onToggleFullscreen = {
-                                                        viewModel.playerController.setFullscreen(!playbackState.isFullscreen)
-                                                    },
-                                                    onSetFullscreen = { viewModel.playerController.setFullscreen(it) },
-                                                    onBack = { openLikedVideoId = null },
-                                                )
-                                            }
-                                            key == "tab:${AyXTab.LIKED.route}" -> {
-                                                LikedScreen(
-                                                    items = likedVideos,
-                                                    onOpenVideo = { liked -> openLikedVideoId = liked.videoId },
-                                                    onCopyUrl = { url ->
-                                                        clipboard.setText(AnnotatedString(url))
-                                                        viewModel.emitToast("Link copied")
-                                                    },
-                                                    onUnlike = viewModel::removeLikedById,
-                                                )
-                                            }
-                                            key == "tab:${AyXTab.DOWNLOADS.route}" -> {
-                                                DownloadsScreen(
-                                                    downloads = downloads,
-                                                    onAddUrlDownload = { viewModel.enqueueDownload(it) },
-                                                    onOpen = viewModel::openDownload,
-                                                    onDelete = viewModel::deleteDownload,
-                                                )
-                                            }
-                                            key == "tab:${AyXTab.SOURCES.route}" -> {
+                                    ) { tab ->
+                                        when (tab) {
+                                            AyXTab.SOURCES -> {
                                                 SourcesScreen(
                                                     sources = sources,
                                                     query = sourceQuery,
@@ -382,12 +325,16 @@ class MainActivity : ComponentActivity() {
                                                     onSetDefault = viewModel::setDefaultSource,
                                                 )
                                             }
-                                            key == "tab:${AyXTab.SETTINGS.route}" -> {
+                                            AyXTab.SETTINGS -> {
                                                 SettingsScreen(
                                                     settings = settings,
                                                     sources = sources,
                                                     onOpenAdUnlock = { showAdUnlock = true },
                                                     onSyncBackend = viewModel::syncBackendNow,
+                                                    onCheckUpdates = {
+                                                        updateDismissedForCode = 0
+                                                        viewModel.checkForUpdatesNow(BuildConfig.VERSION_CODE)
+                                                    },
                                                     onSetDefaultSource = viewModel::setDefaultSource,
                                                     onClearHistory = viewModel::clearHistory,
                                                     onClearCache = viewModel::clearCache,
@@ -407,7 +354,7 @@ class MainActivity : ComponentActivity() {
                                                     onResetAgeGate = viewModel::resetAgeGate,
                                                 )
                                             }
-                                            else -> {
+                                            AyXTab.HOME -> {
                                                 HomeScreen(
                                                     videos = feedVideos,
                                                     feedStatus = feedStatus,
@@ -489,6 +436,14 @@ class MainActivity : ComponentActivity() {
                                 onVerifySession = { sid -> viewModel.verifyAdUnlock(sid) },
                                 onClearPending = { viewModel.clearPendingAdSession() },
                                 onDismiss = { showAdUnlock = false },
+                            )
+                        }
+                        if (!showSplash && settings.hasUpdateAvailable(BuildConfig.VERSION_CODE) &&
+                            (settings.forceUpdate || updateDismissedForCode != settings.latestVersionCode)
+                        ) {
+                            UpdateDialog(
+                                settings = settings,
+                                onDismiss = { updateDismissedForCode = settings.latestVersionCode },
                             )
                         }
                     }

@@ -56,7 +56,7 @@ fun AgeGateScreen(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_brand_mark),
-                    contentDescription = "AyX Viewer",
+                    contentDescription = "Reels Po*N",
                     tint = Color.Unspecified,
                     modifier = Modifier.size(56.dp),
                 )
@@ -78,7 +78,7 @@ fun AgeGateScreen(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "AyX Viewer connects to third-party websites intended strictly for adults (18 years or older, or the age of majority in your region). Only lawful content is supported. Third-party sites manage their own content and policies.",
+                    text = "Reels Po*N connects to third-party websites intended strictly for adults (18 years or older, or the age of majority in your region). Only lawful content is supported. Third-party sites manage their own content and policies.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )

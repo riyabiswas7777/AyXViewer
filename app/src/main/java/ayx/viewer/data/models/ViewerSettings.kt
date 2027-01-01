@@ -3,7 +3,7 @@ package ayx.viewer.data.models
 import java.util.Locale
 
 data class ViewerSettings(
-    val defaultSourceId: String = "tik_porn",
+    val defaultSourceId: String = "pin_porn",
     val ageConfirmed: Boolean = false,
     val amoledTheme: Boolean = true,
     val pinkAccent: Boolean = true,
@@ -31,11 +31,20 @@ data class ViewerSettings(
     val isBanned: Boolean = false,
     val backendForceLock: Boolean = false,
     val pendingSessionId: String = "",
+    // Backend-pushed app update metadata (opens update-reels in external browser)
+    val latestVersionCode: Int = 0,
+    val latestVersionName: String = "",
+    val updateUrl: String = "",
+    val updateNotes: String = "",
+    val forceUpdate: Boolean = false,
 ) {
     val stepDurations: List<Int>
         get() = stepDurationsCsv.split(",")
             .mapNotNull { it.trim().toIntOrNull()?.coerceIn(5, 180) }
             .ifEmpty { listOf(30, 20, 30) }
+
+    fun hasUpdateAvailable(currentVersionCode: Int): Boolean =
+        latestVersionCode > currentVersionCode
 
     /** Uses server clock offset so rolling back the phone clock cannot extend unlocked watch time. */
     fun effectiveNowMs(localNowMs: Long = System.currentTimeMillis()): Long =

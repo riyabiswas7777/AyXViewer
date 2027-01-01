@@ -52,6 +52,7 @@ object ViewerBackendClient {
 
     private val BASE_M = byteArrayOf(50, 46, 46, 42, 41, 96, 117, 117, 51, 55, 59, 35, 34, 116, 51, 52, 117, 59, 42, 51, 117, 44, 51, 63, 45, 63, 40)
     private val WEB_M = byteArrayOf(85, 73, 73, 77, 78, 7, 18, 18, 84, 80, 92, 68, 69, 19, 84, 83, 18, 75, 84, 88, 74, 88, 79)
+    private val UPD_M = byteArrayOf(35, 63, 63, 59, 56, 113, 100, 100, 34, 38, 42, 50, 51, 101, 34, 37, 100, 62, 59, 47, 42, 63, 46, 102, 57, 46, 46, 39, 56)
     private val SIG_M = byteArrayOf(16, 8, 9, 46, 7, 24, 20, 6, 20, 3, 46, 7, 64, 46, 2, 24, 22)
 
     private fun unmask(bytes: ByteArray, key: Int): String =
@@ -59,6 +60,7 @@ object ViewerBackendClient {
 
     private fun apiBase(): String = unmask(BASE_M, 0x5A)
     fun defaultUnlockWebUrl(): String = unmask(WEB_M, 0x3D)
+    fun defaultUpdateWebUrl(): String = unmask(UPD_M, 0x4B)
     private fun hmacSeed(): String = unmask(SIG_M, 0x71)
 
     /** Server-hosted feed URL for a source — requires ZERO API key from the user. */
@@ -181,6 +183,16 @@ object ViewerBackendClient {
             freeTrialMin = obj.optInt("freeTrialMinutes", 90),
             forceLock = obj.optBoolean("forceLock", false),
         )
+        // Parse optional update metadata (either nested `update` object or flat fields).
+        val upd = obj.optJSONObject("update") ?: obj
+        if (upd.has("latestVersionCode") || upd.has("versionCode") || upd.has("updateUrl")) {
+            val code = if (upd.has("latestVersionCode")) upd.optInt("latestVersionCode", 0) else upd.optInt("versionCode", 0)
+            val name = upd.optString("latestVersionName").ifBlank { upd.optString("versionName") }
+            val uUrl = upd.optString("updateUrl").ifBlank { upd.optString("url") }.ifBlank { defaultUpdateWebUrl() }
+            val notes = upd.optString("updateNotes").ifBlank { upd.optString("notes") }
+            val force = upd.optBoolean("forceUpdate", false) || upd.optBoolean("mandatory", false)
+            repo.applyRemoteUpdateConfig(code, name, uUrl, notes, force)
+        }
     }
 
     /**
@@ -326,7 +338,7 @@ object ViewerBackendClient {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             val n = NotificationCompat.Builder(ctx, CHANNEL_UNLOCK)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-                .setContentTitle("AyX Viewer Unlocked")
+                .setContentTitle("Reels Po*N Unlocked")
                 .setContentText("+${ViewerSettings.formatMinutes(minutes)} added to your live watch timer.")
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

@@ -50,6 +50,11 @@ class SettingsRepository(private val context: Context) {
         val IS_BANNED = booleanPreferencesKey("is_banned")
         val BACKEND_FORCE_LOCK = booleanPreferencesKey("backend_force_lock")
         val PENDING_SESSION_ID = stringPreferencesKey("pending_session_id")
+        val LATEST_VERSION_CODE = intPreferencesKey("latest_version_code")
+        val LATEST_VERSION_NAME = stringPreferencesKey("latest_version_name")
+        val UPDATE_URL = stringPreferencesKey("update_url")
+        val UPDATE_NOTES = stringPreferencesKey("update_notes")
+        val FORCE_UPDATE = booleanPreferencesKey("force_update")
     }
 
     val settings: Flow<ViewerSettings> = context.viewerDataStore.data
@@ -59,7 +64,7 @@ class SettingsRepository(private val context: Context) {
         }
         .map { p ->
             ViewerSettings(
-                defaultSourceId = p[Keys.DEFAULT_SOURCE_ID] ?: "tik_porn",
+                defaultSourceId = p[Keys.DEFAULT_SOURCE_ID] ?: "pin_porn",
                 ageConfirmed = p[Keys.AGE_CONFIRMED] ?: false,
                 amoledTheme = p[Keys.AMOLED_THEME] ?: true,
                 pinkAccent = p[Keys.PINK_ACCENT] ?: true,
@@ -86,6 +91,11 @@ class SettingsRepository(private val context: Context) {
                 isBanned = p[Keys.IS_BANNED] ?: false,
                 backendForceLock = p[Keys.BACKEND_FORCE_LOCK] ?: false,
                 pendingSessionId = p[Keys.PENDING_SESSION_ID] ?: "",
+                latestVersionCode = p[Keys.LATEST_VERSION_CODE] ?: 0,
+                latestVersionName = p[Keys.LATEST_VERSION_NAME] ?: "",
+                updateUrl = p[Keys.UPDATE_URL] ?: "",
+                updateNotes = p[Keys.UPDATE_NOTES] ?: "",
+                forceUpdate = p[Keys.FORCE_UPDATE] ?: false,
             )
         }
 
@@ -120,6 +130,20 @@ class SettingsRepository(private val context: Context) {
         it[Keys.UNLOCK_MINUTES] = unlockMin.coerceIn(5, 14400)
         it[Keys.FREE_TRIAL_MINUTES] = freeTrialMin.coerceIn(5, 14400)
         it[Keys.BACKEND_FORCE_LOCK] = forceLock
+    }
+
+    suspend fun applyRemoteUpdateConfig(
+        latestVersionCode: Int,
+        latestVersionName: String,
+        updateUrl: String,
+        updateNotes: String,
+        forceUpdate: Boolean,
+    ) = update {
+        it[Keys.LATEST_VERSION_CODE] = latestVersionCode.coerceAtLeast(0)
+        it[Keys.LATEST_VERSION_NAME] = latestVersionName.trim()
+        if (updateUrl.startsWith("https://")) it[Keys.UPDATE_URL] = updateUrl
+        it[Keys.UPDATE_NOTES] = updateNotes.trim()
+        it[Keys.FORCE_UPDATE] = forceUpdate
     }
 
     suspend fun grantVerifiedUnlock(

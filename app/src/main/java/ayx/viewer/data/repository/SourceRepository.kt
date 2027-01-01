@@ -28,6 +28,8 @@ class SourceRepository(private val dao: SourceConfigDao) {
     fun observeSources(): Flow<List<SourceConfigEntity>> = dao.observeAll()
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+        val keepIds = allStaticConfigs.map { it.sourceId }
+        dao.deleteExcept(keepIds)
         dao.insertAllIgnore(allStaticConfigs)
     }
 

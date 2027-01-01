@@ -71,7 +71,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val downloads: StateFlow<List<DownloadEntity>> = container.downloadRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _activeSourceId = MutableStateFlow("tik_porn")
+    private val _activeSourceId = MutableStateFlow("pin_porn")
     val activeSourceId: StateFlow<String> = _activeSourceId.asStateFlow()
 
     val feedVideos: StateFlow<List<VideoMetadataEntity>> = _activeSourceId
@@ -100,8 +100,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // Remove any previously cached JSON-feed videos (e.g. Bunny/Sintel test items) so sources open directly in-app.
             container.videoRepository.clearAll()
             val initial = container.settingsRepository.settings.first()
-            _activeSourceId.value = initial.defaultSourceId
-            loadSourceFeed(initial.defaultSourceId)
+            val validIds = container.sourceRepository.allStaticConfigs.map { it.sourceId }.toSet()
+            val resolvedDefault = if (initial.defaultSourceId in validIds || initial.defaultSourceId == "direct") {
+                initial.defaultSourceId
+            } else {
+                container.settingsRepository.setDefaultSource("pin_porn")
+                "pin_porn"
+            }
+            _activeSourceId.value = resolvedDefault
+            loadSourceFeed(resolvedDefault)
             if (container.downloadRepository.refreshActiveProgress()) {
                 startDownloadPolling()
             }
@@ -456,6 +463,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastResumeSyncMs = System.currentTimeMillis()
         val ok = ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
         emitToast(if (ok) "Synced with server" else "Server unreachable")
+    }
+
+    fun checkForUpdatesNow(currentVersionCode: Int) = viewModelScope.launch {
+        lastResumeSyncMs = System.currentTimeMillis()
+        val ok = ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
+        if (!ok) {
+            emitToast("Could not check updates — server unreachable")
+        } else if (!settings.value.hasUpdateAvailable(currentVersionCode)) {
+            emitToast("You are on the latest version (v${ayx.viewer.BuildConfig.VERSION_NAME})")
+        }
     }
 
     fun syncBackendOnResume() {
