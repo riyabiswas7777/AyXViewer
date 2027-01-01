@@ -1,0 +1,132 @@
+package ayx.viewer.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import ayx.viewer.data.models.ViewerSettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.viewerDataStore: DataStore<Preferences> by preferencesDataStore(name = "ayx_viewer_prefs")
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val DEFAULT_SOURCE_ID = stringPreferencesKey("default_source_id")
+        val AGE_CONFIRMED = booleanPreferencesKey("age_confirmed")
+        val AMOLED_THEME = booleanPreferencesKey("amoled_theme")
+        val PINK_ACCENT = booleanPreferencesKey("pink_accent")
+        val PALETTE_ID = stringPreferencesKey("palette_id")
+        val LOADING_SHAPES_ON = booleanPreferencesKey("loading_shapes_on")
+        val LOADING_SHAPE_SET = intPreferencesKey("loading_shape_set")
+        val DYNAMIC_CONTROLS = booleanPreferencesKey("dynamic_controls")
+        val FULLSCREEN_MODE = booleanPreferencesKey("fullscreen_mode")
+        val AUTOPLAY = booleanPreferencesKey("autoplay")
+        val DEFAULT_VOLUME = floatPreferencesKey("default_volume")
+        val PREFERRED_QUALITY = stringPreferencesKey("preferred_quality")
+        val ALLOW_LANDSCAPE = booleanPreferencesKey("allow_landscape")
+        val SAFE_BROWSING = booleanPreferencesKey("safe_browsing_enabled")
+        val THIRD_PARTY_COOKIES = booleanPreferencesKey("third_party_cookies")
+        val AD_ENABLED = booleanPreferencesKey("ad_enabled")
+        val AD_URL = stringPreferencesKey("ad_url")
+        val STEP_DURATIONS = stringPreferencesKey("step_durations")
+        val UNLOCK_MINUTES = intPreferencesKey("unlock_minutes")
+        val FREE_TRIAL_MINUTES = intPreferencesKey("free_trial_minutes")
+        val UNLOCKED_UNTIL_MS = longPreferencesKey("unlocked_until_ms")
+        val BACKEND_FORCE_LOCK = booleanPreferencesKey("backend_force_lock")
+        val PENDING_SESSION_ID = stringPreferencesKey("pending_session_id")
+    }
+
+    val settings: Flow<ViewerSettings> = context.viewerDataStore.data
+        .catch { err ->
+            if (err is IOException) emit(emptyPreferences())
+            else throw err
+        }
+        .map { p ->
+            ViewerSettings(
+                defaultSourceId = p[Keys.DEFAULT_SOURCE_ID] ?: SourceRepository.sources.first().id,
+                ageConfirmed = p[Keys.AGE_CONFIRMED] ?: false,
+                amoledTheme = p[Keys.AMOLED_THEME] ?: true,
+                pinkAccent = p[Keys.PINK_ACCENT] ?: true,
+                paletteId = p[Keys.PALETTE_ID] ?: "mono_oled",
+                loadingShapesOn = p[Keys.LOADING_SHAPES_ON] ?: true,
+                loadingShapeSet = p[Keys.LOADING_SHAPE_SET] ?: 0,
+                dynamicControls = p[Keys.DYNAMIC_CONTROLS] ?: true,
+                fullscreenMode = p[Keys.FULLSCREEN_MODE] ?: false,
+                autoplay = p[Keys.AUTOPLAY] ?: true,
+                defaultVolume = (p[Keys.DEFAULT_VOLUME] ?: 0.8f).coerceIn(0f, 1f),
+                preferredQuality = p[Keys.PREFERRED_QUALITY] ?: "Auto",
+                allowLandscape = p[Keys.ALLOW_LANDSCAPE] ?: true,
+                safeBrowsingEnabled = p[Keys.SAFE_BROWSING] ?: true,
+                allowThirdPartyCookies = p[Keys.THIRD_PARTY_COOKIES] ?: false,
+                adEnabled = p[Keys.AD_ENABLED] ?: true,
+                adUrl = p[Keys.AD_URL] ?: "https://imayx.in/viewer",
+                stepDurationsCsv = p[Keys.STEP_DURATIONS] ?: "30,20,30",
+                unlockMinutes = (p[Keys.UNLOCK_MINUTES] ?: 90).coerceIn(5, 14400),
+                freeTrialMinutes = (p[Keys.FREE_TRIAL_MINUTES] ?: 90).coerceIn(5, 14400),
+                unlockedUntilMs = p[Keys.UNLOCKED_UNTIL_MS] ?: 0L,
+                backendForceLock = p[Keys.BACKEND_FORCE_LOCK] ?: false,
+                pendingSessionId = p[Keys.PENDING_SESSION_ID] ?: "",
+            )
+        }
+
+    suspend fun setDefaultSource(sourceId: String) = update { it[Keys.DEFAULT_SOURCE_ID] = sourceId }
+    suspend fun setAgeConfirmed(confirmed: Boolean) = update { it[Keys.AGE_CONFIRMED] = confirmed }
+    suspend fun setAmoledTheme(enabled: Boolean) = update { it[Keys.AMOLED_THEME] = enabled }
+    suspend fun setPinkAccent(enabled: Boolean) = update { it[Keys.PINK_ACCENT] = enabled }
+    suspend fun setPaletteId(id: String) = update { it[Keys.PALETTE_ID] = id }
+    suspend fun setLoadingShapesOn(enabled: Boolean) = update { it[Keys.LOADING_SHAPES_ON] = enabled }
+    suspend fun setLoadingShapeSet(index: Int) = update { it[Keys.LOADING_SHAPE_SET] = index.coerceIn(0, 7) }
+    suspend fun setDynamicControls(enabled: Boolean) = update { it[Keys.DYNAMIC_CONTROLS] = enabled }
+    suspend fun setFullscreenMode(enabled: Boolean) = update { it[Keys.FULLSCREEN_MODE] = enabled }
+    suspend fun setAutoplay(enabled: Boolean) = update { it[Keys.AUTOPLAY] = enabled }
+    suspend fun setDefaultVolume(volume: Float) = update { it[Keys.DEFAULT_VOLUME] = volume.coerceIn(0f, 1f) }
+    suspend fun setPreferredQuality(quality: String) = update { it[Keys.PREFERRED_QUALITY] = quality }
+    suspend fun setAllowLandscape(enabled: Boolean) = update { it[Keys.ALLOW_LANDSCAPE] = enabled }
+    suspend fun setSafeBrowsing(enabled: Boolean) = update { it[Keys.SAFE_BROWSING] = enabled }
+    suspend fun setThirdPartyCookies(enabled: Boolean) = update { it[Keys.THIRD_PARTY_COOKIES] = enabled }
+    suspend fun setPendingSession(sid: String) = update { it[Keys.PENDING_SESSION_ID] = sid }
+
+    suspend fun applyRemoteAdConfig(
+        enabled: Boolean,
+        url: String,
+        steps: List<Int>,
+        unlockMin: Int,
+        freeTrialMin: Int,
+        forceLock: Boolean,
+    ) = update {
+        it[Keys.AD_ENABLED] = enabled
+        if (url.startsWith("https://")) it[Keys.AD_URL] = url
+        if (steps.isNotEmpty()) it[Keys.STEP_DURATIONS] = steps.joinToString(",")
+        it[Keys.UNLOCK_MINUTES] = unlockMin.coerceIn(5, 14400)
+        it[Keys.FREE_TRIAL_MINUTES] = freeTrialMin.coerceIn(5, 14400)
+        it[Keys.BACKEND_FORCE_LOCK] = forceLock
+    }
+
+    suspend fun grantVerifiedUnlock(unlockMinutes: Int, serverExpiresAtMs: Long) = update {
+        val now = System.currentTimeMillis()
+        val exp = if (serverExpiresAtMs > now) serverExpiresAtMs else now + unlockMinutes * 60_000L
+        it[Keys.UNLOCKED_UNTIL_MS] = exp
+        it[Keys.BACKEND_FORCE_LOCK] = false
+        it[Keys.PENDING_SESSION_ID] = ""
+    }
+
+    suspend fun syncServerExpiry(serverExpiresAtMs: Long) = update {
+        it[Keys.UNLOCKED_UNTIL_MS] = serverExpiresAtMs.coerceAtLeast(0L)
+    }
+
+    private suspend fun update(block: (MutablePreferences) -> Unit) {
+        context.viewerDataStore.edit(block)
+    }
+}
