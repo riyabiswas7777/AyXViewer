@@ -22,11 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +32,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,7 +56,6 @@ fun SourcesScreen(
     onOpenSource: (String) -> Unit,
     onRefreshCurrent: () -> Unit,
     onSetDefault: (String) -> Unit,
-    onSaveEndpoint: (sourceId: String, url: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val filtered = remember(query, sources) {
@@ -71,7 +64,6 @@ fun SourcesScreen(
             it.name.contains(q, ignoreCase = true) || it.host.contains(q, ignoreCase = true)
         }
     }
-    var editingSource by remember { mutableStateOf<SourceConfigEntity?>(null) }
 
     Column(
         modifier = modifier
@@ -86,7 +78,7 @@ fun SourcesScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Sources", style = MaterialTheme.typography.headlineSmall)
-                Text("${sources.size} sources · In-app player (JSON feed optional)", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
+                Text("${sources.size} sources · Direct in-app viewer", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
             }
             IconButton(onClick = onRefreshCurrent) {
                 Icon(Icons.Outlined.Refresh, "Refresh active source", tint = Color.White)
@@ -126,54 +118,9 @@ fun SourcesScreen(
                     isDefault = src.sourceId == defaultSourceId || src.isDefault,
                     onOpen = { onOpenSource(src.sourceId) },
                     onSetDefault = { onSetDefault(src.sourceId) },
-                    onEditEndpoint = { editingSource = src },
                 )
             }
         }
-    }
-
-    editingSource?.let { src ->
-        var endpoint by remember(src.sourceId) { mutableStateOf(src.apiEndpointUrl.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { editingSource = null },
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("${src.name} Feed URL", color = Color.White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Enter an officially accessible HTTPS JSON feed returning { \"items\": [{ \"originalUrl\", \"mediaUrl\", \"thumbnailUrl\", \"title\" }] }.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 12.sp,
-                    )
-                    OutlinedTextField(
-                        value = endpoint,
-                        onValueChange = { endpoint = it },
-                        placeholder = { Text("https://.../feed.json", color = AyXColors.TextSecondary) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = AyXColors.Hairline,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onSaveEndpoint(src.sourceId, endpoint.trim().ifBlank { null })
-                    editingSource = null
-                }) {
-                    Text("Save", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingSource = null }) {
-                    Text("Cancel", color = AyXColors.TextSecondary)
-                }
-            },
-        )
     }
 }
 
@@ -184,9 +131,7 @@ private fun SourceCard(
     isDefault: Boolean,
     onOpen: () -> Unit,
     onSetDefault: () -> Unit,
-    onEditEndpoint: () -> Unit,
 ) {
-    val hasFeed = !source.apiEndpointUrl.isNullOrBlank()
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = AyXColors.Card,
@@ -200,14 +145,6 @@ private fun SourceCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SourceFavicon(source.faviconUrl, source.name, size = 36.dp)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onEditEndpoint, modifier = Modifier.size(30.dp)) {
-                    Icon(
-                        Icons.Outlined.Link,
-                        "Configure feed URL",
-                        tint = if (hasFeed) AyXColors.Success else AyXColors.TextSecondary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
                 IconButton(onClick = onSetDefault, modifier = Modifier.size(30.dp)) {
                     Icon(
                         if (isDefault) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -222,28 +159,22 @@ private fun SourceCard(
                 Box(
                     Modifier
                         .size(7.dp)
-                        .background(
-                            color = when {
-                                !source.lastError.isNullOrBlank() -> AyXColors.Error
-                                else -> AyXColors.Success
-                            },
-                            shape = CircleShape,
-                        ),
+                        .background(color = AyXColors.Success, shape = CircleShape),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(source.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (hasFeed) "Custom JSON feed" else "In-app ready",
+                text = "In-app ready",
                 color = AyXColors.Success,
                 fontSize = 10.sp,
                 maxLines = 1,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (!source.lastError.isNullOrBlank()) "Error: ${source.lastError}" else formatVisitedTime(source.lastVisitedAt),
-                color = if (!source.lastError.isNullOrBlank()) AyXColors.Error else AyXColors.TextMuted,
+                text = formatVisitedTime(source.lastVisitedAt),
+                color = AyXColors.TextMuted,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

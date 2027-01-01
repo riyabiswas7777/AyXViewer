@@ -380,7 +380,6 @@ class MainActivity : ComponentActivity() {
                                                         selectTab(AyXTab.HOME)
                                                     },
                                                     onSetDefault = viewModel::setDefaultSource,
-                                                    onSaveEndpoint = viewModel::configureSourceFeedEndpoint,
                                                 )
                                             }
                                             key == "tab:${AyXTab.SETTINGS.route}" -> {

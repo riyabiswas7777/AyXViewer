@@ -15,8 +15,6 @@ import ayx.viewer.data.models.VideoIdGenerator
 import ayx.viewer.data.models.VideoMetadataEntity
 import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.data.repository.SourceRepository
-import ayx.viewer.data.sources.SourceFetchResult
-import ayx.viewer.data.sources.adapters.SourceAdapterRegistry
 import ayx.viewer.player.ActivePlaybackState
 import ayx.viewer.player.MediaCacheProvider
 import ayx.viewer.player.NativePlayerController
@@ -99,6 +97,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             container.sourceRepository.ensureSeeded()
+            // Remove any previously cached JSON-feed videos (e.g. Bunny/Sintel test items) so sources open directly in-app.
+            container.videoRepository.clearAll()
             val initial = container.settingsRepository.settings.first()
             _activeSourceId.value = initial.defaultSourceId
             loadSourceFeed(initial.defaultSourceId)
@@ -141,53 +141,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 sourceId = "direct",
                 sourceName = "Direct HTTPS Videos",
                 baseUrl = "",
-                reason = "Paste any permitted direct HTTPS video URL (.mp4, .m3u8, .webm) to play natively in Media3 ExoPlayer.",
+                reason = "Paste any direct HTTPS video URL (.mp4, .m3u8, .webm) to play natively in Media3 ExoPlayer.",
             )
             return
         }
         val cfg = container.sourceRepository.getById(sourceId)
             ?: container.sourceRepository.allStaticConfigs.firstOrNull { it.sourceId == sourceId }
             ?: return
-        val adapter = SourceAdapterRegistry.getById(sourceId) ?: return
-        _feedStatus.value = FeedStatus.Loading
-        val customUrl = cfg.apiEndpointUrl?.takeIf { it.isNotBlank() }
-        // Zero user API key needed: automatically checks your backend feed endpoint first when no custom URL is set.
-        val resolvedFeedUrl = customUrl ?: ViewerBackendClient.autoFeedUrl(sourceId, page = 1)
-        when (val result = adapter.fetchVideos(resolvedFeedUrl, page = 1)) {
-            is SourceFetchResult.Success -> {
-                container.videoRepository.replaceSourceVideos(sourceId, result.items)
-                container.sourceRepository.recordVisit(sourceId, null)
-                _feedStatus.value = FeedStatus.Ready(result.items.size)
-            }
-            is SourceFetchResult.Unsupported -> {
-                val cached = container.videoRepository.observeVideosForSource(sourceId).first()
-                container.sourceRepository.recordVisit(sourceId, null)
-                _feedStatus.value = if (cached.isNotEmpty()) {
-                    FeedStatus.Ready(cached.size)
-                } else {
-                    FeedStatus.Unsupported(result.sourceId, result.sourceName, cfg.baseUrl, result.reason)
-                }
-            }
-            is SourceFetchResult.Error -> {
-                val cached = container.videoRepository.observeVideosForSource(sourceId).first()
-                if (customUrl == null) {
-                    container.sourceRepository.recordVisit(sourceId, null)
-                    _feedStatus.value = if (cached.isNotEmpty()) {
-                        FeedStatus.Ready(cached.size)
-                    } else {
-                        FeedStatus.Unsupported(
-                            sourceId = sourceId,
-                            sourceName = cfg.name,
-                            baseUrl = cfg.baseUrl,
-                            reason = "No API key needed. Server feed for ${cfg.name} is offline or not deployed yet — paste a direct HTTPS video URL (.mp4 / .m3u8) to play natively.",
-                        )
-                    }
-                } else {
-                    container.sourceRepository.recordVisit(sourceId, result.message)
-                    _feedStatus.value = FeedStatus.Error(result.sourceId, result.sourceName, result.message)
-                }
-            }
-        }
+        // JSON feed flow removed: open every configured source directly in the hardened in-app viewer.
+        container.videoRepository.replaceSourceVideos(sourceId, emptyList())
+        container.sourceRepository.recordVisit(sourceId, null)
+        _feedStatus.value = FeedStatus.Unsupported(
+            sourceId = sourceId,
+            sourceName = cfg.name,
+            baseUrl = cfg.baseUrl,
+            reason = "",
+        )
     }
 
     fun configureSourceFeedEndpoint(sourceId: String, rawUrl: String?) {
@@ -213,9 +182,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val host = UrlValidator.extractHost(safeUrl).ifBlank { "direct" }
-            val matchedSrc = sources.value.firstOrNull { host == it.host || host.endsWith(".${it.host}") }
-            val srcId = matchedSrc?.sourceId ?: "direct"
-            val srcName = matchedSrc?.name ?: host.ifBlank { "Direct Stream" }
+            val srcId = "direct"
+            val srcName = host.ifBlank { "Direct Stream" }
             val videoId = VideoIdGenerator.create(srcId, safeUrl)
             val entity = VideoMetadataEntity(
                 videoId = videoId,

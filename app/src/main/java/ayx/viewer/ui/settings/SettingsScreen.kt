@@ -345,7 +345,7 @@ fun SettingsScreen(
                 dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) } },
             )
         }
-        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Dual engine: native Media3 ExoPlayer (with 256 MB LRU disk cache & exact-video Like playback) for direct HTTPS feeds, plus hardened in-app WebView (HTTPS-only, Safe Browsing, zero JS bridges, zero file access) when no JSON feed is set. Backend manages timer, installs, bans, and ad unlocks.", { activeDialog = null })
+        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Direct in-app viewer (HTTPS-only, Safe Browsing, popup blocker, zero JS bridges) plus Media3 ExoPlayer for direct HTTPS video links. Backend manages only timer, installs, bans, and ad unlocks.", { activeDialog = null })
         "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Liked videos, playback positions, downloads metadata, and source configs remain local on your device. Only a salted device hash is sent to imayx.in when verifying the ad-unlock timer.", { activeDialog = null })
         "licences" -> SimpleInfoDialog("Open Source Licences", "• AndroidX Core, Activity, Lifecycle, Navigation (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)", { activeDialog = null })
     }
