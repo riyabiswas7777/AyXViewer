@@ -5,11 +5,21 @@ import ayx.viewer.data.sources.SourceAdapter
 object SourceAdapterRegistry {
 
     val adapters: List<SourceAdapter> = listOf(
-        PinPornAdapter(),
-        ReelsMunkeyAdapter(),
+        TikPornAdapter(),
         XxxFollowAdapter(),
-        XxTokAdapter(),
+        NudiTokAdapter(),
+        XFreeAdapter(),
+        PornTokAdapter(),
+        XxxTikAdapter(),
+        FikFapAdapter(),
+        FypttAdapter(),
+        OgFapAdapter(),
+        PinPornAdapter(),
         ShortsXxxAdapter(),
+        ReddXxxAdapter(),
+        OnlyScrollAdapter(),
+        ReelsMunkeyAdapter(),
+        XxTokAdapter(),
         SwagLiveAdapter(),
         ViralXxxPornAdapter(),
     )

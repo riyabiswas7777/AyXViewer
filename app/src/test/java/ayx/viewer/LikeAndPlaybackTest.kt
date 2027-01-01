@@ -173,17 +173,27 @@ class LikeAndPlaybackTest {
     }
 
     @Test
-    fun sourceAdapters_all7RegisteredWithExactHardcodedUrls() = runTest {
+    fun sourceAdapters_all17RegisteredWithExactHardcodedUrls() = runTest {
         val expected = mapOf(
-            "pin_porn" to "https://pin.porn/",
-            "reelsmunkey" to "https://reelsmunkey.com/",
+            "tik_porn" to "https://tik.porn/",
             "xxxfollow" to "https://www.xxxfollow.com/",
-            "xxtok" to "https://xxtok.com/",
+            "nuditok" to "https://nuditok.com/",
+            "xfree" to "https://www.xfree.com/",
+            "porntok" to "https://porntok.io/",
+            "xxxtik" to "https://xxxtik.com/",
+            "fikfap" to "https://fikfap.com/",
+            "fyptt" to "https://fyptt.to/",
+            "ogfap" to "https://ogfap.com/",
+            "pin_porn" to "https://pin.porn/",
             "shorts_xxx" to "https://www.shorts.xxx/",
+            "reddxxx" to "https://reddxxx.com/",
+            "onlyscroll" to "https://onlyscroll.com/",
+            "reelsmunkey" to "https://reelsmunkey.com/",
+            "xxtok" to "https://xxtok.com/",
             "swag_live" to "https://swag.live/en",
             "viralxxxporn" to "https://viralxxxporn.com/",
         )
-        assertEquals(7, SourceAdapterRegistry.adapters.size)
+        assertEquals(17, SourceAdapterRegistry.adapters.size)
         val actual = SourceAdapterRegistry.adapters.associate { it.sourceId to it.baseUrl }
         assertEquals(expected, actual)
         for (adapter in SourceAdapterRegistry.adapters) {
