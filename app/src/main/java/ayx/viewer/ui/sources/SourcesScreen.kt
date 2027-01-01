@@ -86,7 +86,7 @@ fun SourcesScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Sources", style = MaterialTheme.typography.headlineSmall)
-                Text("${sources.size} sources · Auto server feed (no API key)", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
+                Text("${sources.size} sources · In-app player (JSON feed optional)", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
             }
             IconButton(onClick = onRefreshCurrent) {
                 Icon(Icons.Outlined.Refresh, "Refresh active source", tint = Color.White)
@@ -225,8 +225,7 @@ private fun SourceCard(
                         .background(
                             color = when {
                                 !source.lastError.isNullOrBlank() -> AyXColors.Error
-                                hasFeed -> AyXColors.Success
-                                else -> AyXColors.Warning
+                                else -> AyXColors.Success
                             },
                             shape = CircleShape,
                         ),
@@ -236,8 +235,8 @@ private fun SourceCard(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (hasFeed) "Custom feed" else "Auto feed · No API key",
-                color = if (hasFeed) AyXColors.Success else AyXColors.TextSecondary,
+                text = if (hasFeed) "Custom JSON feed" else "In-app ready",
+                color = AyXColors.Success,
                 fontSize = 10.sp,
                 maxLines = 1,
             )

@@ -28,6 +28,7 @@ data class ViewerSettings(
     val serverTimeOffsetMs: Long = 0L,
     val restoredFromPreviousInstall: Boolean = false,
     val lastSyncedAtMs: Long = 0L,
+    val isBanned: Boolean = false,
     val backendForceLock: Boolean = false,
     val pendingSessionId: String = "",
 ) {
@@ -41,7 +42,7 @@ data class ViewerSettings(
         localNowMs + serverTimeOffsetMs
 
     fun isUnlocked(localNowMs: Long = System.currentTimeMillis()): Boolean =
-        !adEnabled || (!backendForceLock && effectiveNowMs(localNowMs) < unlockedUntilMs)
+        !isBanned && (!adEnabled || (!backendForceLock && effectiveNowMs(localNowMs) < unlockedUntilMs))
 
     fun formatLiveCountdown(localNowMs: Long = System.currentTimeMillis()): String {
         val remain = (unlockedUntilMs - effectiveNowMs(localNowMs)).coerceAtLeast(0L)

@@ -218,11 +218,12 @@ object ViewerBackendClient {
             if (syncResp.has("adEnabled") || syncResp.has("stepDurations") || syncResp.has("unlockMinutes")) {
                 applyConfigObject(repo, syncResp)
             }
-            if (syncResp.has("unlockedUntilMs")) {
+            if (syncResp.has("unlockedUntilMs") || syncResp.has("isBanned")) {
                 repo.syncServerState(
                     serverExpiresAtMs = syncResp.optLong("unlockedUntilMs", 0L),
                     serverTimeMs = syncResp.optLong("serverTimeMs", 0L),
                     restoredFromPreviousInstall = syncResp.optBoolean("restoredFromPreviousInstall", false),
+                    isBanned = syncResp.optBoolean("isBanned", false),
                 )
             }
         }

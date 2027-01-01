@@ -228,5 +228,9 @@ class LikeAndPlaybackTest {
         val active = restored.copy(unlockedUntilMs = serverNow + 65_000L)
         assertTrue(active.isUnlocked(localNow))
         assertEquals("00:01:05", active.formatLiveCountdown(localNow))
+
+        // Server ban MUST lock playback even when unlockedUntilMs is far in the future.
+        val banned = active.copy(isBanned = true, adEnabled = false)
+        assertFalse(banned.isUnlocked(localNow))
     }
 }

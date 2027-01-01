@@ -358,6 +358,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleLikeWebPage(sourceId: String, originalUrl: String, title: String?) {
+        val safeUrl = UrlValidator.normalizeHttpsUrl(originalUrl)
+        if (safeUrl == null) {
+            emitToast("Invalid URL")
+            return
+        }
+        viewModelScope.launch {
+            val id = VideoIdGenerator.create(sourceId, safeUrl)
+            val saved = container.likedRepository.toggleLike(
+                videoId = id,
+                sourceId = sourceId,
+                originalUrl = safeUrl,
+                mediaUrl = null,
+                thumbnailUrl = null,
+                title = title?.trim()?.takeIf { it.isNotBlank() } ?: SourceRepository.nameFor(sourceId),
+            )
+            emitToast(if (saved) "Saved to Liked" else "Removed from Liked")
+        }
+    }
+
     fun removeLikedById(videoId: String) {
         viewModelScope.launch {
             container.likedRepository.unlike(videoId)

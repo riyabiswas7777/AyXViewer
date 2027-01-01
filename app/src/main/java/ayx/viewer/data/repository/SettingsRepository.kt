@@ -47,6 +47,7 @@ class SettingsRepository(private val context: Context) {
         val SERVER_TIME_OFFSET_MS = longPreferencesKey("server_time_offset_ms")
         val RESTORED_PREV_INSTALL = booleanPreferencesKey("restored_prev_install")
         val LAST_SYNCED_AT_MS = longPreferencesKey("last_synced_at_ms")
+        val IS_BANNED = booleanPreferencesKey("is_banned")
         val BACKEND_FORCE_LOCK = booleanPreferencesKey("backend_force_lock")
         val PENDING_SESSION_ID = stringPreferencesKey("pending_session_id")
     }
@@ -82,6 +83,7 @@ class SettingsRepository(private val context: Context) {
                 serverTimeOffsetMs = p[Keys.SERVER_TIME_OFFSET_MS] ?: 0L,
                 restoredFromPreviousInstall = p[Keys.RESTORED_PREV_INSTALL] ?: false,
                 lastSyncedAtMs = p[Keys.LAST_SYNCED_AT_MS] ?: 0L,
+                isBanned = p[Keys.IS_BANNED] ?: false,
                 backendForceLock = p[Keys.BACKEND_FORCE_LOCK] ?: false,
                 pendingSessionId = p[Keys.PENDING_SESSION_ID] ?: "",
             )
@@ -141,13 +143,15 @@ class SettingsRepository(private val context: Context) {
         serverExpiresAtMs: Long,
         serverTimeMs: Long = 0L,
         restoredFromPreviousInstall: Boolean = false,
+        isBanned: Boolean = false,
     ) = update {
         val localNow = System.currentTimeMillis()
-        it[Keys.UNLOCKED_UNTIL_MS] = serverExpiresAtMs.coerceAtLeast(0L)
+        it[Keys.UNLOCKED_UNTIL_MS] = if (isBanned) 0L else serverExpiresAtMs.coerceAtLeast(0L)
         if (serverTimeMs > 0L) {
             it[Keys.SERVER_TIME_OFFSET_MS] = serverTimeMs - localNow
         }
         it[Keys.RESTORED_PREV_INSTALL] = restoredFromPreviousInstall
+        it[Keys.IS_BANNED] = isBanned
         it[Keys.LAST_SYNCED_AT_MS] = localNow
     }
 

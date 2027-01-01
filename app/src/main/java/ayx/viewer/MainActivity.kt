@@ -332,6 +332,7 @@ class MainActivity : ComponentActivity() {
                                                     onLoadLiked = { id -> viewModel.loadLikedVideoById(id) },
                                                     onSaveAndStop = viewModel::stopActivePlayer,
                                                     onToggleLike = viewModel::toggleLike,
+                                                    onLikeWebPage = viewModel::toggleLikeWebPage,
                                                     onCopyUrl = { url ->
                                                         clipboard.setText(AnnotatedString(url))
                                                         viewModel.emitToast("URL copied")
@@ -340,6 +341,7 @@ class MainActivity : ComponentActivity() {
                                                     onToggleFullscreen = {
                                                         viewModel.playerController.setFullscreen(!playbackState.isFullscreen)
                                                     },
+                                                    onSetFullscreen = { viewModel.playerController.setFullscreen(it) },
                                                     onBack = { openLikedVideoId = null },
                                                 )
                                             }
@@ -417,6 +419,7 @@ class MainActivity : ComponentActivity() {
                                                     onBindVideo = viewModel::bindFeedVideo,
                                                     onLeaveHome = viewModel::stopActivePlayer,
                                                     onLikeVideo = viewModel::toggleLike,
+                                                    onLikeWebPage = viewModel::toggleLikeWebPage,
                                                     onCopyUrl = { url ->
                                                         val safe = UrlValidator.normalizeHttpsUrl(url)
                                                         if (safe != null) {
@@ -428,6 +431,9 @@ class MainActivity : ComponentActivity() {
                                                     onToggleFullscreen = {
                                                         viewModel.playerController.setFullscreen(!playbackState.isFullscreen)
                                                     },
+                                                    onSetFullscreen = { viewModel.playerController.setFullscreen(it) },
+                                                    onOpenAdUnlock = { showAdUnlock = true },
+                                                    onSyncBackend = viewModel::syncBackendNow,
                                                     onOpenSources = { selectTab(AyXTab.SOURCES) },
                                                     onOpenDirectUrlSheet = { showSearch = true },
                                                     onRetrySource = { viewModel.selectSource(activeSourceId, forceRefresh = true) },

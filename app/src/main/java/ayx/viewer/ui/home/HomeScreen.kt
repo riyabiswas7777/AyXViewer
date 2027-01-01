@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VideocamOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import ayx.viewer.data.models.VideoMetadataEntity
 import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.player.ActivePlaybackState
+import ayx.viewer.player.InAppSourceBrowser
 import ayx.viewer.player.NativePlayerController
 import ayx.viewer.player.NativeVideoSurface
 import ayx.viewer.theme.AyXColors
@@ -81,9 +86,13 @@ fun HomeScreen(
     onBindVideo: (current: VideoMetadataEntity, next: VideoMetadataEntity?) -> Unit,
     onLeaveHome: () -> Unit,
     onLikeVideo: (VideoMetadataEntity) -> Unit,
+    onLikeWebPage: (sourceId: String, originalUrl: String, title: String?) -> Unit,
     onCopyUrl: (String) -> Unit,
     onOpenOriginal: (String) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onSetFullscreen: (Boolean) -> Unit,
+    onOpenAdUnlock: () -> Unit,
+    onSyncBackend: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenDirectUrlSheet: () -> Unit,
     onRetrySource: () -> Unit,
@@ -93,12 +102,53 @@ fun HomeScreen(
         onDispose { onLeaveHome() }
     }
 
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    val backendBlocked = settings.isBanned
+    val timerLocked = !settings.isUnlocked(nowMs)
+    LaunchedEffect(backendBlocked, timerLocked) {
+        if (backendBlocked || timerLocked) {
+            onLeaveHome()
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
         when {
+            backendBlocked -> {
+                BackendGateCard(
+                    blocked = true,
+                    title = "Access Blocked",
+                    message = "This device has been blocked by the server administrator. Tap Refresh if your access has been restored.",
+                    primaryLabel = "Refresh Status",
+                    onPrimary = onSyncBackend,
+                    onRefresh = onSyncBackend,
+                )
+            }
+
+            timerLocked -> {
+                BackendGateCard(
+                    blocked = false,
+                    title = if (settings.backendForceLock) "Locked by Server" else "Watch Time Expired",
+                    message = if (settings.backendForceLock) {
+                        "Playback is temporarily locked from the admin panel. Sync status or complete verification to continue."
+                    } else {
+                        "Your server watch timer has ended. Watch the ${settings.stepDurations.size}-step verification ads to add +${ViewerSettings.formatMinutes(settings.unlockMinutes)}."
+                    },
+                    primaryLabel = "Watch Ads to Unlock",
+                    onPrimary = onOpenAdUnlock,
+                    onRefresh = onSyncBackend,
+                )
+            }
+
             videos.isNotEmpty() -> {
                 val pagerState = rememberPagerState(pageCount = { videos.size })
                 var controlsVisible by remember { mutableStateOf(true) }
@@ -241,6 +291,23 @@ fun HomeScreen(
                 )
             }
 
+            feedStatus is FeedStatus.Unsupported && feedStatus.baseUrl.isNotBlank() -> {
+                InAppSourceBrowser(
+                    sourceId = feedStatus.sourceId,
+                    sourceName = feedStatus.sourceName,
+                    initialUrl = feedStatus.baseUrl,
+                    likedVideoIds = likedVideoIds,
+                    allowThirdPartyCookies = settings.allowThirdPartyCookies,
+                    safeBrowsingEnabled = settings.safeBrowsingEnabled,
+                    bottomRailPaddingDp = 104,
+                    onLikePage = onLikeWebPage,
+                    onCopyUrl = onCopyUrl,
+                    onOpenExternal = onOpenOriginal,
+                    onFullscreenChanged = onSetFullscreen,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
             feedStatus is FeedStatus.Unsupported -> {
                 UnsupportedSourceCard(
                     sourceName = feedStatus.sourceName,
@@ -346,6 +413,77 @@ private fun UnsupportedSourceCard(
                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = AyXColors.TextSecondary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Open Original Source", color = AyXColors.TextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackendGateCard(
+    blocked: Boolean,
+    title: String,
+    message: String,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val accent = if (blocked) AyXColors.Error else MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = AyXColors.Card,
+            border = BorderStroke(0.5.dp, AyXColors.Hairline),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(accent.copy(alpha = 0.14f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (blocked) Icons.Filled.Block else Icons.Filled.LockOpen,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(message, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = AyXColors.TextSecondary)
+                Button(
+                    onClick = onPrimary,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = if (accent == Color.White) Color(0xFF0A0D10) else Color.White,
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text(primaryLabel, fontWeight = FontWeight.Bold)
+                }
+                if (!blocked) {
+                    OutlinedButton(
+                        onClick = onRefresh,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, AyXColors.Hairline),
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                    ) {
+                        Icon(Icons.Outlined.Refresh, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Refresh Status", color = Color.White)
                     }
                 }
             }

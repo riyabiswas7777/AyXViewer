@@ -131,7 +131,12 @@ fun SettingsScreen(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = if (!settings.adEnabled) "Unlocked (No Ads)" else if (unlocked) "Active · $liveClock left" else "Ad Timer Locked",
+                                text = when {
+                                    settings.isBanned -> "Blocked by Server"
+                                    !settings.adEnabled -> "Unlocked (No Ads)"
+                                    unlocked -> "Active · $liveClock left"
+                                    else -> "Ad Timer Locked"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -249,7 +254,7 @@ fun SettingsScreen(
                 RowDivider()
                 InfoRow("Version", BuildConfig.VERSION_NAME)
                 RowDivider()
-                ActionRow("Engine", "Native Media3 ExoPlayer (No WebView)") { activeDialog = "engine" }
+                ActionRow("Engine", "Media3 ExoPlayer + Safe In-App Viewer") { activeDialog = "engine" }
                 RowDivider()
                 ActionRow("Privacy Policy", "On-device storage, zero tracking") { activeDialog = "privacy_policy" }
                 RowDivider()
@@ -340,7 +345,7 @@ fun SettingsScreen(
                 dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Cancel", color = AyXColors.TextSecondary) } },
             )
         }
-        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Pure native Media3 ExoPlayer with 256 MB LRU disk cache, 1-item lookahead prefetch, 5-table Room Database, deterministic videoId Like transactions, and 14 source adapters. Zero WebView.", { activeDialog = null })
+        "engine" -> SimpleInfoDialog("AyX Viewer ${BuildConfig.VERSION_NAME}", "Dual engine: native Media3 ExoPlayer (with 256 MB LRU disk cache & exact-video Like playback) for direct HTTPS feeds, plus hardened in-app WebView (HTTPS-only, Safe Browsing, zero JS bridges, zero file access) when no JSON feed is set. Backend manages timer, installs, bans, and ad unlocks.", { activeDialog = null })
         "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Liked videos, playback positions, downloads metadata, and source configs remain local on your device. Only a salted device hash is sent to imayx.in when verifying the ad-unlock timer.", { activeDialog = null })
         "licences" -> SimpleInfoDialog("Open Source Licences", "• AndroidX Core, Activity, Lifecycle, Navigation (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)", { activeDialog = null })
     }

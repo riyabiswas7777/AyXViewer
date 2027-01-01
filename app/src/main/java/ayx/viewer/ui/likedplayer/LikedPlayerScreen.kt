@@ -44,6 +44,7 @@ import ayx.viewer.data.models.LikedVideo
 import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.data.repository.SourceRepository
 import ayx.viewer.player.ActivePlaybackState
+import ayx.viewer.player.InAppSourceBrowser
 import ayx.viewer.player.NativePlayerController
 import ayx.viewer.player.NativeVideoSurface
 import ayx.viewer.theme.AyXColors
@@ -68,9 +69,11 @@ fun LikedPlayerScreen(
     onLoadLiked: suspend (String) -> LikedVideo?,
     onSaveAndStop: () -> Unit,
     onToggleLike: (LikedVideo) -> Unit,
+    onLikeWebPage: (sourceId: String, originalUrl: String, title: String?) -> Unit,
     onCopyUrl: (String) -> Unit,
     onOpenOriginal: (String) -> Unit,
     onToggleFullscreen: () -> Unit,
+    onSetFullscreen: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     var loaded by remember(videoId) { mutableStateOf<LikedVideo?>(null) }
@@ -111,6 +114,18 @@ fun LikedPlayerScreen(
                     ViewerLoadingIndicator(size = 40.dp, enabled = settings.loadingShapesOn, shapeSet = settings.loadingShapeSet)
                 }
             }
+            settings.isBanned -> {
+                NetworkErrorOverlay(
+                    message = "Access blocked by server administrator.",
+                    onRetry = onBack,
+                )
+            }
+            !settings.isUnlocked() -> {
+                NetworkErrorOverlay(
+                    message = "Watch timer expired or locked by server. Return to Home to unlock.",
+                    onRetry = onBack,
+                )
+            }
             item == null -> {
                 NetworkErrorOverlay(
                     message = "This saved video record could not be found.",
@@ -118,9 +133,22 @@ fun LikedPlayerScreen(
                 )
             }
             item.mediaUrl.isNullOrBlank() -> {
-                NetworkErrorOverlay(
-                    message = "No direct media URL was stored for this item. Open original source to view it externally.",
-                    onRetry = { onOpenOriginal(item.originalUrl) },
+                val srcName = remember(item.sourceId) { SourceRepository.nameFor(item.sourceId) }
+                InAppSourceBrowser(
+                    sourceId = item.sourceId,
+                    sourceName = srcName,
+                    initialUrl = item.originalUrl,
+                    likedVideoIds = likedVideoIds,
+                    allowThirdPartyCookies = settings.allowThirdPartyCookies,
+                    safeBrowsingEnabled = settings.safeBrowsingEnabled,
+                    bottomRailPaddingDp = 36,
+                    showBackButton = true,
+                    onBackClick = onBack,
+                    onLikePage = onLikeWebPage,
+                    onCopyUrl = onCopyUrl,
+                    onOpenExternal = onOpenOriginal,
+                    onFullscreenChanged = onSetFullscreen,
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                 )
             }
             else -> {
