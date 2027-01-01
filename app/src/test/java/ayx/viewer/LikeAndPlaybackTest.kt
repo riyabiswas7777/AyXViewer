@@ -2,6 +2,7 @@ package ayx.viewer
 
 import ayx.viewer.data.models.LikedVideo
 import ayx.viewer.data.models.VideoIdGenerator
+import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.data.repository.LikedRepository
 import ayx.viewer.data.repository.LikedStore
 import ayx.viewer.data.sources.FeedJsonParser
@@ -207,5 +208,25 @@ class LikeAndPlaybackTest {
         assertEquals("Sample A", items[0].title)
         assertEquals(18_000L, items[0].durationMs)
         assertEquals(VideoIdGenerator.create("tik_porn", "https://tik.porn/video/abc"), items[0].videoId)
+    }
+
+    @Test
+    fun viewerSettings_serverClockOffsetPreventsLocalClockTampering() {
+        val localNow = 1_000_000L
+        val serverNow = 5_000_000L
+        val expiredOnServer = 4_900_000L
+        val restored = ViewerSettings(
+            adEnabled = true,
+            unlockedUntilMs = expiredOnServer,
+            serverTimeOffsetMs = serverNow - localNow,
+            restoredFromPreviousInstall = true,
+        )
+        // Even though local phone clock was rolled back to 1_000_000 < 4_900_000, server time says expired!
+        assertFalse(restored.isUnlocked(localNow))
+        assertEquals("00:00:00", restored.formatLiveCountdown(localNow))
+
+        val active = restored.copy(unlockedUntilMs = serverNow + 65_000L)
+        assertTrue(active.isUnlocked(localNow))
+        assertEquals("00:01:05", active.formatLiveCountdown(localNow))
     }
 }

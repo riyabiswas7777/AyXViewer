@@ -139,7 +139,11 @@ fun AdUnlockDialog(
                             color = AyXColors.TextSecondary,
                         )
                         Text(
-                            text = "New install free time: ${ViewerSettings.formatMinutes(settings.freeTrialMinutes)} (server-managed)",
+                            text = if (settings.restoredFromPreviousInstall) {
+                                "Previous install timer synced from server (${ViewerSettings.formatMinutes(settings.freeTrialMinutes)} trial once per device)."
+                            } else {
+                                "New install free time: ${ViewerSettings.formatMinutes(settings.freeTrialMinutes)} (server-managed)"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                         )

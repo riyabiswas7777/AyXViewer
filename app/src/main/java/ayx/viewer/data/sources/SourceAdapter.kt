@@ -46,7 +46,7 @@ abstract class BaseSourceAdapter(
                 ?: return@withContext SourceFetchResult.Unsupported(
                     sourceId = sourceId,
                     sourceName = sourceName,
-                    reason = "$sourceName does not expose an open unauthenticated video feed API. Configure a permitted HTTPS JSON feed URL in Sources or add a direct HTTPS video link.",
+                    reason = "No API key required. Auto feed for $sourceName is not active on the server yet — add a direct HTTPS video URL (.mp4 / .m3u8) or configure a permitted feed URL in Sources.",
                 )
 
             val safeEndpoint = UrlValidator.normalizeHttpsUrl(endpoint)
@@ -56,6 +56,7 @@ abstract class BaseSourceAdapter(
                     message = "Invalid feed URL. Only HTTPS endpoints are allowed.",
                 )
 
+            var httpCode = 0
             val body = runCatching {
                 val sep = if (safeEndpoint.contains("?")) "&" else "?"
                 val urlWithPage = if (page > 1 && !safeEndpoint.contains("page=")) {
@@ -65,20 +66,30 @@ abstract class BaseSourceAdapter(
                 }
                 val conn = (URL(urlWithPage).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    useCaches = false
                     connectTimeout = 8_000
                     readTimeout = 12_000
                     setRequestProperty("Accept", "application/json")
                     setRequestProperty("User-Agent", "AyXViewer/1.0")
                 }
                 try {
-                    if (conn.responseCode !in 200..299) {
-                        error("HTTP ${conn.responseCode}")
+                    httpCode = conn.responseCode
+                    if (httpCode !in 200..299) {
+                        error("HTTP $httpCode")
                     }
                     conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } finally {
                     conn.disconnect()
                 }
             }.getOrElse { err ->
+                if (httpCode == 404 || httpCode == 501) {
+                    return@withContext SourceFetchResult.Unsupported(
+                        sourceId = sourceId,
+                        sourceName = sourceName,
+                        reason = "No API key required. Server feed for $sourceName is not active yet — add a direct HTTPS video URL (.mp4 / .m3u8) or set a feed URL in Sources.",
+                    )
+                }
                 return@withContext SourceFetchResult.Error(
                     sourceId = sourceId,
                     sourceName = sourceName,

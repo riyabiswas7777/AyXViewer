@@ -25,6 +25,9 @@ data class ViewerSettings(
     val unlockMinutes: Int = 90,
     val freeTrialMinutes: Int = 90,
     val unlockedUntilMs: Long = 0L,
+    val serverTimeOffsetMs: Long = 0L,
+    val restoredFromPreviousInstall: Boolean = false,
+    val lastSyncedAtMs: Long = 0L,
     val backendForceLock: Boolean = false,
     val pendingSessionId: String = "",
 ) {
@@ -33,11 +36,15 @@ data class ViewerSettings(
             .mapNotNull { it.trim().toIntOrNull()?.coerceIn(5, 180) }
             .ifEmpty { listOf(30, 20, 30) }
 
-    fun isUnlocked(nowMs: Long = System.currentTimeMillis()): Boolean =
-        !adEnabled || (!backendForceLock && nowMs < unlockedUntilMs)
+    /** Uses server clock offset so rolling back the phone clock cannot extend unlocked watch time. */
+    fun effectiveNowMs(localNowMs: Long = System.currentTimeMillis()): Long =
+        localNowMs + serverTimeOffsetMs
 
-    fun formatLiveCountdown(nowMs: Long = System.currentTimeMillis()): String {
-        val remain = (unlockedUntilMs - nowMs).coerceAtLeast(0L)
+    fun isUnlocked(localNowMs: Long = System.currentTimeMillis()): Boolean =
+        !adEnabled || (!backendForceLock && effectiveNowMs(localNowMs) < unlockedUntilMs)
+
+    fun formatLiveCountdown(localNowMs: Long = System.currentTimeMillis()): String {
+        val remain = (unlockedUntilMs - effectiveNowMs(localNowMs)).coerceAtLeast(0L)
         val totalSec = remain / 1000L
         val h = totalSec / 3600L
         val m = (totalSec % 3600L) / 60L

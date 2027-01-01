@@ -44,6 +44,9 @@ class SettingsRepository(private val context: Context) {
         val UNLOCK_MINUTES = intPreferencesKey("unlock_minutes")
         val FREE_TRIAL_MINUTES = intPreferencesKey("free_trial_minutes")
         val UNLOCKED_UNTIL_MS = longPreferencesKey("unlocked_until_ms")
+        val SERVER_TIME_OFFSET_MS = longPreferencesKey("server_time_offset_ms")
+        val RESTORED_PREV_INSTALL = booleanPreferencesKey("restored_prev_install")
+        val LAST_SYNCED_AT_MS = longPreferencesKey("last_synced_at_ms")
         val BACKEND_FORCE_LOCK = booleanPreferencesKey("backend_force_lock")
         val PENDING_SESSION_ID = stringPreferencesKey("pending_session_id")
     }
@@ -76,6 +79,9 @@ class SettingsRepository(private val context: Context) {
                 unlockMinutes = (p[Keys.UNLOCK_MINUTES] ?: 90).coerceIn(5, 14400),
                 freeTrialMinutes = (p[Keys.FREE_TRIAL_MINUTES] ?: 90).coerceIn(5, 14400),
                 unlockedUntilMs = p[Keys.UNLOCKED_UNTIL_MS] ?: 0L,
+                serverTimeOffsetMs = p[Keys.SERVER_TIME_OFFSET_MS] ?: 0L,
+                restoredFromPreviousInstall = p[Keys.RESTORED_PREV_INSTALL] ?: false,
+                lastSyncedAtMs = p[Keys.LAST_SYNCED_AT_MS] ?: 0L,
                 backendForceLock = p[Keys.BACKEND_FORCE_LOCK] ?: false,
                 pendingSessionId = p[Keys.PENDING_SESSION_ID] ?: "",
             )
@@ -114,16 +120,35 @@ class SettingsRepository(private val context: Context) {
         it[Keys.BACKEND_FORCE_LOCK] = forceLock
     }
 
-    suspend fun grantVerifiedUnlock(unlockMinutes: Int, serverExpiresAtMs: Long) = update {
-        val now = System.currentTimeMillis()
-        val exp = if (serverExpiresAtMs > now) serverExpiresAtMs else now + unlockMinutes * 60_000L
+    suspend fun grantVerifiedUnlock(
+        unlockMinutes: Int,
+        serverExpiresAtMs: Long,
+        serverTimeMs: Long = 0L,
+    ) = update {
+        val localNow = System.currentTimeMillis()
+        if (serverTimeMs > 0L) {
+            it[Keys.SERVER_TIME_OFFSET_MS] = serverTimeMs - localNow
+        }
+        val effectiveNow = if (serverTimeMs > 0L) serverTimeMs else localNow
+        val exp = if (serverExpiresAtMs > effectiveNow) serverExpiresAtMs else effectiveNow + unlockMinutes * 60_000L
         it[Keys.UNLOCKED_UNTIL_MS] = exp
         it[Keys.BACKEND_FORCE_LOCK] = false
         it[Keys.PENDING_SESSION_ID] = ""
+        it[Keys.LAST_SYNCED_AT_MS] = localNow
     }
 
-    suspend fun syncServerExpiry(serverExpiresAtMs: Long) = update {
+    suspend fun syncServerState(
+        serverExpiresAtMs: Long,
+        serverTimeMs: Long = 0L,
+        restoredFromPreviousInstall: Boolean = false,
+    ) = update {
+        val localNow = System.currentTimeMillis()
         it[Keys.UNLOCKED_UNTIL_MS] = serverExpiresAtMs.coerceAtLeast(0L)
+        if (serverTimeMs > 0L) {
+            it[Keys.SERVER_TIME_OFFSET_MS] = serverTimeMs - localNow
+        }
+        it[Keys.RESTORED_PREV_INSTALL] = restoredFromPreviousInstall
+        it[Keys.LAST_SYNCED_AT_MS] = localNow
     }
 
     private suspend fun update(block: (MutablePreferences) -> Unit) {

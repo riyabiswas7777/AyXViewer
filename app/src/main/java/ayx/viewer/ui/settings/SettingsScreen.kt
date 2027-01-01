@@ -136,7 +136,8 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "${settings.stepDurations.size}-step verification · +${ViewerSettings.formatMinutes(settings.unlockMinutes)} reward",
+                                text = "${settings.stepDurations.size}-step verification · +${ViewerSettings.formatMinutes(settings.unlockMinutes)} reward" +
+                                    if (settings.restoredFromPreviousInstall) " · Restored" else "",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontSize = 12.sp,
                             )

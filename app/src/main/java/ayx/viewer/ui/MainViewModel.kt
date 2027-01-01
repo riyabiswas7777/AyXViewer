@@ -92,6 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var downloadPollJob: Job? = null
     private var prefetchJob: Job? = null
     private var posPollJob: Job? = null
+    private var lastResumeSyncMs: Long = 0L
     private var currentActiveMeta: VideoMetadataEntity? = null
     private var currentActiveLiked: LikedVideo? = null
 
@@ -149,7 +150,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: return
         val adapter = SourceAdapterRegistry.getById(sourceId) ?: return
         _feedStatus.value = FeedStatus.Loading
-        when (val result = adapter.fetchVideos(cfg.apiEndpointUrl, page = 1)) {
+        val customUrl = cfg.apiEndpointUrl?.takeIf { it.isNotBlank() }
+        // Zero user API key needed: automatically checks your backend feed endpoint first when no custom URL is set.
+        val resolvedFeedUrl = customUrl ?: ViewerBackendClient.autoFeedUrl(sourceId, page = 1)
+        when (val result = adapter.fetchVideos(resolvedFeedUrl, page = 1)) {
             is SourceFetchResult.Success -> {
                 container.videoRepository.replaceSourceVideos(sourceId, result.items)
                 container.sourceRepository.recordVisit(sourceId, null)
@@ -165,8 +169,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             is SourceFetchResult.Error -> {
-                container.sourceRepository.recordVisit(sourceId, result.message)
-                _feedStatus.value = FeedStatus.Error(result.sourceId, result.sourceName, result.message)
+                val cached = container.videoRepository.observeVideosForSource(sourceId).first()
+                if (customUrl == null) {
+                    container.sourceRepository.recordVisit(sourceId, null)
+                    _feedStatus.value = if (cached.isNotEmpty()) {
+                        FeedStatus.Ready(cached.size)
+                    } else {
+                        FeedStatus.Unsupported(
+                            sourceId = sourceId,
+                            sourceName = cfg.name,
+                            baseUrl = cfg.baseUrl,
+                            reason = "No API key needed. Server feed for ${cfg.name} is offline or not deployed yet — paste a direct HTTPS video URL (.mp4 / .m3u8) to play natively.",
+                        )
+                    }
+                } else {
+                    container.sourceRepository.recordVisit(sourceId, result.message)
+                    _feedStatus.value = FeedStatus.Error(result.sourceId, result.sourceName, result.message)
+                }
             }
         }
     }
@@ -446,8 +465,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncBackendNow() = viewModelScope.launch {
+        lastResumeSyncMs = System.currentTimeMillis()
         val ok = ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
         emitToast(if (ok) "Synced with server" else "Server unreachable")
+    }
+
+    fun syncBackendOnResume() {
+        val now = System.currentTimeMillis()
+        if (now - lastResumeSyncMs < 15_000L) return
+        lastResumeSyncMs = now
+        viewModelScope.launch {
+            ViewerBackendClient.syncConfigAndDevice(app, container.settingsRepository)
+        }
     }
 
     fun clearPendingAdSession() = viewModelScope.launch {

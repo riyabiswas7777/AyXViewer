@@ -86,7 +86,7 @@ fun SourcesScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Sources", style = MaterialTheme.typography.headlineSmall)
-                Text("${sources.size} adapters · Tap link icon to set HTTPS feed API", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
+                Text("${sources.size} sources · Auto server feed (no API key)", style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp)
             }
             IconButton(onClick = onRefreshCurrent) {
                 Icon(Icons.Outlined.Refresh, "Refresh active source", tint = Color.White)
@@ -114,7 +114,7 @@ fun SourcesScreen(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f),
@@ -236,7 +236,7 @@ private fun SourceCard(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (hasFeed) "Feed configured" else "No public API",
+                text = if (hasFeed) "Custom feed" else "Auto feed · No API key",
                 color = if (hasFeed) AyXColors.Success else AyXColors.TextSecondary,
                 fontSize = 10.sp,
                 maxLines = 1,

@@ -184,9 +184,31 @@ class MainActivity : ComponentActivity() {
                         BackHandler(enabled = currentRoute == AyXTab.HOME.route && playbackState.isFullscreen) {
                             viewModel.playerController.setFullscreen(false)
                         }
+                        BackHandler(enabled = currentRoute != AyXTab.HOME.route && !isLikedPlayer) {
+                            val popped = navController.popBackStack(AyXTab.HOME.route, inclusive = false)
+                            if (!popped) {
+                                navController.navigate(AyXTab.HOME.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
 
                         fun navigateTo(tab: AyXTab) {
                             if (currentRoute == tab.route) return
+                            if (tab != AyXTab.HOME && playbackState.isFullscreen) {
+                                viewModel.playerController.setFullscreen(false)
+                            }
+                            if (tab == AyXTab.HOME) {
+                                val popped = navController.popBackStack(AyXTab.HOME.route, inclusive = false)
+                                if (!popped) {
+                                    navController.navigate(AyXTab.HOME.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+                                        launchSingleTop = true
+                                    }
+                                }
+                                return
+                            }
                             navController.navigate(tab.route) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
@@ -215,7 +237,8 @@ class MainActivity : ComponentActivity() {
                             else -> "AyX Viewer"
                         }
 
-                        val hideChrome = isLikedPlayer || playbackState.isFullscreen || settings.fullscreenMode
+                        val hideChrome = isLikedPlayer ||
+                            (currentRoute == AyXTab.HOME.route && (playbackState.isFullscreen || settings.fullscreenMode))
 
                         var sheetEntered by remember { mutableStateOf(false) }
                         LaunchedEffect(Unit) { sheetEntered = true }
@@ -512,6 +535,7 @@ class MainActivity : ComponentActivity() {
         if (sid.isNotBlank()) {
             lifecycleScope.launch { viewModel.verifyAdUnlock(sid) }
         }
+        viewModel.syncBackendOnResume()
     }
 
     private fun handleDeepLink(intent: Intent?) {
