@@ -80,7 +80,7 @@ class SettingsRepository(private val context: Context) {
                 safeBrowsingEnabled = p[Keys.SAFE_BROWSING] ?: true,
                 allowThirdPartyCookies = p[Keys.THIRD_PARTY_COOKIES] ?: false,
                 adEnabled = p[Keys.AD_ENABLED] ?: true,
-                adUrl = p[Keys.AD_URL] ?: "https://imayx.in/viewer",
+                adUrl = p[Keys.AD_URL] ?: "",
                 stepDurationsCsv = p[Keys.STEP_DURATIONS] ?: "30,20,30",
                 unlockMinutes = (p[Keys.UNLOCK_MINUTES] ?: 90).coerceIn(5, 14400),
                 freeTrialMinutes = (p[Keys.FREE_TRIAL_MINUTES] ?: 90).coerceIn(5, 14400),

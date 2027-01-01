@@ -260,7 +260,7 @@ fun SettingsScreen(
                     if (settings.hasUpdateAvailable(BuildConfig.VERSION_CODE)) {
                         "Update available: ${settings.latestVersionName.ifBlank { "Build ${settings.latestVersionCode}" }}"
                     } else {
-                        "Browser update via imayx.in/update-reels"
+                        "Tap to check for new release"
                     },
                 ) { onCheckUpdates() }
                 RowDivider()
@@ -356,7 +356,7 @@ fun SettingsScreen(
             )
         }
         "engine" -> SimpleInfoDialog("Reels Po*N ${BuildConfig.VERSION_NAME}", "Direct in-app viewer (HTTPS-only, Safe Browsing, popup blocker, zero JS bridges) plus Media3 ExoPlayer for direct HTTPS video links. Backend manages only timer, installs, bans, updates, and ad unlocks.", { activeDialog = null })
-        "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Liked videos, playback positions, downloads metadata, and source configs remain local on your device. Only a salted device hash is sent to imayx.in when verifying the ad-unlock timer.", { activeDialog = null })
+        "privacy_policy" -> SimpleInfoDialog("Privacy Policy", "Your viewing settings and history remain local on your device. Only a salted device hash is sent to the verification server for the watch timer and update check.", { activeDialog = null })
         "licences" -> SimpleInfoDialog("Open Source Licences", "• AndroidX Core, Activity, Lifecycle, Navigation (Apache 2.0)\n• Jetpack Compose & Material 3 (Apache 2.0)\n• Room & DataStore (Apache 2.0)\n• AndroidX Media3 ExoPlayer (Apache 2.0)\n• Coil Image Loader (Apache 2.0)\n• Kotlin Coroutines (Apache 2.0)", { activeDialog = null })
     }
 }

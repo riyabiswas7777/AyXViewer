@@ -128,7 +128,6 @@ class MainActivity : ComponentActivity() {
             var showSplash by remember { mutableStateOf(true) }
             var showAdUnlock by remember { mutableStateOf(false) }
             var showSearch by remember { mutableStateOf(false) }
-            var updateDismissedForCode by remember { mutableStateOf(0) }
 
             LaunchedEffect(settings.allowLandscape, playbackState.isFullscreen, settings.fullscreenMode) {
                 requestedOrientation = if (settings.allowLandscape || playbackState.isFullscreen) {
@@ -332,7 +331,6 @@ class MainActivity : ComponentActivity() {
                                                     onOpenAdUnlock = { showAdUnlock = true },
                                                     onSyncBackend = viewModel::syncBackendNow,
                                                     onCheckUpdates = {
-                                                        updateDismissedForCode = 0
                                                         viewModel.checkForUpdatesNow(BuildConfig.VERSION_CODE)
                                                     },
                                                     onSetDefaultSource = viewModel::setDefaultSource,
@@ -438,13 +436,8 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { showAdUnlock = false },
                             )
                         }
-                        if (!showSplash && settings.hasUpdateAvailable(BuildConfig.VERSION_CODE) &&
-                            (settings.forceUpdate || updateDismissedForCode != settings.latestVersionCode)
-                        ) {
-                            UpdateDialog(
-                                settings = settings,
-                                onDismiss = { updateDismissedForCode = settings.latestVersionCode },
-                            )
+                        if (!showSplash && settings.hasUpdateAvailable(BuildConfig.VERSION_CODE)) {
+                            UpdateDialog(settings = settings)
                         }
                     }
 

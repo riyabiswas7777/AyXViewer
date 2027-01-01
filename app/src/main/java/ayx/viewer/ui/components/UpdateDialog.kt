@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,14 +38,16 @@ import ayx.viewer.data.models.ViewerSettings
 import ayx.viewer.security.UrlValidator
 import ayx.viewer.theme.AyXColors
 
+/**
+ * Mandatory non-dismissible update dialog: once the backend reports a newer versionCode,
+ * this dialog cannot be closed via Back or outside tap until the user updates from browser.
+ */
 @Composable
 fun UpdateDialog(
     settings: ViewerSettings,
-    onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
-    val mandatory = settings.forceUpdate
     val targetLabel = settings.latestVersionName.ifBlank { "Build ${settings.latestVersionCode}" }
     val rawUrl = settings.updateUrl.ifBlank { ViewerBackendClient.defaultUpdateWebUrl() }
     val sep = if (rawUrl.contains("?")) "&" else "?"
@@ -55,11 +56,11 @@ fun UpdateDialog(
     ) ?: ViewerBackendClient.defaultUpdateWebUrl()
 
     Dialog(
-        onDismissRequest = { if (!mandatory) onDismiss() },
+        onDismissRequest = {},
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            dismissOnBackPress = !mandatory,
-            dismissOnClickOutside = !mandatory,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
         ),
     ) {
         Surface(
@@ -89,7 +90,7 @@ fun UpdateDialog(
                     )
                 }
                 Text(
-                    text = if (mandatory) "Update Required" else "Update Available",
+                    text = "Update Required",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -116,7 +117,7 @@ fun UpdateDialog(
                     ) {
                         Text(
                             text = settings.updateNotes.ifBlank {
-                                "A new version of Reels Po*N is ready. Complete the quick browser verification page on imayx.in to download the latest APK."
+                                "A new version of Reels Po*N is ready. Please update in your browser to continue using the app."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = AyXColors.TextSecondary,
@@ -140,11 +141,6 @@ fun UpdateDialog(
                     },
                 ) {
                     Text("Update Now (Browser)", fontWeight = FontWeight.Bold)
-                }
-                if (!mandatory) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Later", color = AyXColors.TextSecondary)
-                    }
                 }
             }
         }

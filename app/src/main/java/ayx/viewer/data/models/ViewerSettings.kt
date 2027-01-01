@@ -20,7 +20,7 @@ data class ViewerSettings(
     val allowThirdPartyCookies: Boolean = false,
     // Backend-managed real-time 3-step ad-watch timer settings
     val adEnabled: Boolean = true,
-    val adUrl: String = "https://imayx.in/viewer",
+    val adUrl: String = "",
     val stepDurationsCsv: String = "30,20,30",
     val unlockMinutes: Int = 90,
     val freeTrialMinutes: Int = 90,
