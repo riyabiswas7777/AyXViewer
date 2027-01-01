@@ -55,7 +55,7 @@ class SettingsRepository(private val context: Context) {
         }
         .map { p ->
             ViewerSettings(
-                defaultSourceId = p[Keys.DEFAULT_SOURCE_ID] ?: SourceRepository.sources.first().id,
+                defaultSourceId = p[Keys.DEFAULT_SOURCE_ID] ?: "tik_porn",
                 ageConfirmed = p[Keys.AGE_CONFIRMED] ?: false,
                 amoledTheme = p[Keys.AMOLED_THEME] ?: true,
                 pinkAccent = p[Keys.PINK_ACCENT] ?: true,
