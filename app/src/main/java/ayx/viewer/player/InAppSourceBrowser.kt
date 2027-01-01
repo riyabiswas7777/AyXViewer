@@ -60,20 +60,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import ayx.viewer.data.models.VideoIdGenerator
 import ayx.viewer.security.UrlValidator
 import ayx.viewer.theme.AyXColors
-import ayx.viewer.ui.components.RightActionRail
 
 /**
  * Hardened in-app HTTPS WebView viewer for sources without a JSON/Media3 feed.
  * Security guarantees:
  * - Zero JavascriptInterface bridges exposed to web pages
+ * - Zero injected scripts (does NOT alter website UI or bypass paywalls/ads/restrictions)
  * - File & content URI access strictly disabled
  * - Mixed content blocked, HTTPS-only URL navigation enforced
  * - Android Safe Browsing enabled (API 26+)
- * - Zero injected scripts (does NOT bypass paywalls, auth, CAPTCHAs, or ads)
- * - Exact current URL + title tracked for independent Room Like identity
+ * - Standard popup/new-tab window blocker (setSupportMultipleWindows + onCreateWindow deny)
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -127,6 +125,8 @@ fun InAppSourceBrowser(
                 @Suppress("DEPRECATION")
                 allowUniversalAccessFromFileURLs = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                setSupportMultipleWindows(true)
+                javaScriptCanOpenWindowsAutomatically = false
                 cacheMode = WebSettings.LOAD_DEFAULT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     this.safeBrowsingEnabled = safeBrowsingEnabled
@@ -176,6 +176,16 @@ fun InAppSourceBrowser(
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: android.os.Message?,
+                ): Boolean {
+                    // Block unsolicited popup/new-tab windows cleanly (no script injection).
+                    return false
+                }
+
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     loadProgress = newProgress
                 }
@@ -253,12 +263,6 @@ fun InAppSourceBrowser(
         webView.goBack()
     }
 
-    val activeUrl = currentUrl.ifBlank { safeInitial }
-    val activeVideoId = remember(sourceId, activeUrl) {
-        if (activeUrl.isNotBlank()) VideoIdGenerator.create(sourceId, activeUrl) else ""
-    }
-    val isLiked = activeVideoId.isNotBlank() && likedVideoIds.contains(activeVideoId)
-
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
         if (safeInitial.isBlank()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -330,22 +334,6 @@ fun InAppSourceBrowser(
                     }
                 }
             }
-
-            // Right-side floating controls: Like (exact URL), Copy URL, Open External
-            RightActionRail(
-                videoId = activeVideoId.ifBlank { sourceId },
-                isLiked = isLiked,
-                onLike = {
-                    if (activeUrl.isNotBlank()) {
-                        onLikePage(sourceId, activeUrl, currentTitle ?: sourceName)
-                    }
-                },
-                onCopyUrl = { if (activeUrl.isNotBlank()) onCopyUrl(activeUrl) },
-                onOpenExternal = { if (activeUrl.isNotBlank()) onOpenExternal(activeUrl) },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = bottomRailPaddingDp.dp),
-            )
 
             // Clean reload overlay on network/page error
             loadError?.let { err ->
